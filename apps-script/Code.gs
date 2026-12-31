@@ -12,7 +12,7 @@ const TOKEN_DAYS = 60;
 const SHEETS = {
   Players: ['id', 'password_hash', 'salt', 'name', 'birthdate', 'position', 'jersey', 'height',
     'phone', 'parent_phone', 'group', 'join_date', 'paid_until', 'photo', 'notes', 'active', 'created_at', 'status', 'branch', 'balance'],
-  Attendance: ['timestamp', 'date', 'player_id', 'player_name', 'by', 'paid'],
+  Attendance: ['timestamp', 'date', 'player_id', 'player_name', 'by', 'paid', 'charged'],
   Payments: ['timestamp', 'date', 'player_id', 'player_name', 'branch', 'package', 'sessions', 'amount', 'by'],
   Admins: ['username', 'password_hash', 'salt', 'name', 'created_at', 'phone', 'status']
 };
@@ -41,9 +41,18 @@ const PLAYER_FIELDS = ['branch', 'name', 'birthdate', 'position', 'jersey', 'hei
 /* ---------------- web entry ---------------- */
 
 /** Run once from the editor (▶ Run → setup) to create the sheets and grant permissions. */
+/** Hours after a scan before the session is taken from the player's balance. */
+const CHARGE_AFTER_HOURS = 4;
+
 function setup() {
   ensureSheets_();
   secret_();
+  settle_(null, false);
+  // run the 4-hour deduction every hour even when nobody opens the site
+  ScriptApp.getProjectTriggers().forEach(function (tr) {
+    if (tr.getHandlerFunction() === 'settleCharges') ScriptApp.deleteTrigger(tr);
+  });
+  ScriptApp.newTrigger('settleCharges').timeBased().everyHours(1).create();
   const form = ensureForm_();
   Logger.log('Data sheet: ' + ss_().getUrl());
   Logger.log('Registration form: ' + form.getPublishedUrl());
@@ -188,6 +197,8 @@ function api(action, token, payload) {
       lock = LockService.getScriptLock();
       lock.waitLock(20000);
     }
+    if (!lock && hasDueCharges_()) { lock = LockService.getScriptLock(); lock.waitLock(20000); }
+    settle_(null, false);
     const ctx = def.role ? auth_(token, def.role) : null;
     const data = def.fn(payload || {}, ctx);
     return { ok: true, data: data };
@@ -338,18 +349,20 @@ const ACTIONS = {
       if (!pkg) throw new Error('الباقة دي مش موجودة في فرع اللعيب');
       append_('Payments', { timestamp: now_(), date: today_(), player_id: row.id, player_name: row.name, branch: row.branch,
         package: pkg.label, sessions: pkg.sessions, amount: pkg.price, by: ctx.user.username });
-      let balance = balance_(row) + pkg.sessions;
-      // sessions he already attended without paying get covered first (oldest first)
+      row.balance = String(balance_(row) + pkg.sessions);
+      update_(t, row);
+      // sessions he already attended without paying get covered first (oldest first);
+      // they are taken from the balance by settle_ (old ones right away, today's after 4 hours)
       const at = table_('Attendance');
       let covered = 0;
       at.rows.filter(function (x) { return x.player_id === row.id && x.paid !== 'yes'; })
         .sort(function (x, y) { return x.timestamp < y.timestamp ? -1 : 1; })
-        .forEach(function (x) { if (balance > 0) { x.paid = 'yes'; update_(at, x); balance--; covered++; } });
-      row.balance = String(balance);
-      update_(t, row);
+        .forEach(function (x) { if (available_(row) > 0) { x.paid = 'yes'; x.charged = ''; update_(at, x); covered++; } });
+      settle_(row.id, false);
       const today = today_();
-      const paidToday = at.rows.some(function (x) { return x.player_id === row.id && x.date === today && x.paid === 'yes'; });
-      return { id: row.id, balance: balance, covered: covered, amount: pkg.price, label: pkg.label, paid_now: paidToday };
+      const todayRow = at.rows.filter(function (x) { return x.player_id === row.id && x.date === today; })[0];
+      return { id: row.id, balance: balance_(row), covered: covered, amount: pkg.price, label: pkg.label,
+        paid_now: !!(todayRow && todayRow.paid === 'yes'), charge_at: todayRow ? chargeAt_(todayRow) : '' };
     }
   },
 
@@ -368,11 +381,10 @@ const ACTIONS = {
       if (row.active === 'no') status = 'inactive';
       else if (already) status = 'duplicate';
       else {
-        const bal = balance_(row);
-        const paid = bal > 0;
-        if (paid) { row.balance = String(bal - 1); update_(table_('Players'), row); }
+        // the session is reserved now and taken from the balance CHARGE_AFTER_HOURS later (settle_)
+        const paid = available_(row) > 0;
         append_('Attendance', { timestamp: now_(), date: today, player_id: row.id, player_name: row.name, by: ctx.user.username,
-          paid: paid ? 'yes' : 'no' });
+          paid: paid ? 'yes' : 'no', charged: '' });
       }
       const todayRow = table_('Attendance').rows.filter(function (a) { return a.player_id === row.id && a.date === today; })[0];
       const count = att.length + (status === 'ok' ? 1 : 0);
@@ -380,7 +392,36 @@ const ACTIONS = {
       v.count = count;
       v.last_before = previous.length ? previous[previous.length - 1] : '';
       v.month_count = att.filter(function (a) { return a.date.slice(0, 7) === today.slice(0, 7); }).length + (status === 'ok' ? 1 : 0);
-      return { status: status, player: v, paid_now: !!(todayRow && todayRow.paid === 'yes'), time: Utilities.formatDate(new Date(), TZ, 'HH:mm') };
+      return { status: status, player: v, paid_now: !!(todayRow && todayRow.paid === 'yes'),
+        charged: !!(todayRow && todayRow.charged === 'yes'), charge_at: todayRow ? chargeAt_(todayRow) : '',
+        time: Utilities.formatDate(new Date(), TZ, 'HH:mm') };
+    }
+  },
+
+  // Take the reserved session(s) from a player's balance now instead of waiting 4 hours.
+  chargeNow: {
+    role: 'admin', write: true,
+    fn: function (p) {
+      const row = findPlayer_(table_('Players'), p.id);
+      if (!row) throw new Error('اللعيب مش موجود');
+      const n = settle_(row.id, true);
+      if (!n) throw new Error('مفيش حصة مستنية الخصم للعيب ده');
+      return { id: row.id, charged: n, balance: balance_(row) };
+    }
+  },
+
+  // Take every reserved session of a day (optionally one branch) now.
+  chargeDayNow: {
+    role: 'admin', write: true,
+    fn: function (p) {
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : today_();
+      const players = table_('Players').rows;
+      let n = 0;
+      players.forEach(function (r) {
+        if (p.branch && r.branch !== p.branch) return;
+        n += settle_(r.id, true, date);
+      });
+      return { charged: n };
     }
   },
 
@@ -394,7 +435,8 @@ const ACTIONS = {
       att.forEach(function (a) {
         if (seen[a.player_id]) return;
         seen[a.player_id] = true;
-        present.push({ id: a.player_id, name: a.player_name, time: a.timestamp.slice(11, 16) });
+        present.push({ id: a.player_id, name: a.player_name, time: a.timestamp.slice(11, 16),
+          paid: a.paid === 'yes', charged: a.charged === 'yes', charge_at: chargeAt_(a) });
       });
       const branchOf = {};
       const players = table_('Players').rows;
@@ -467,12 +509,13 @@ function playerDetail_(id) {
   if (!row) throw new Error('اللعيب مش موجود');
   const today = today_();
   const att = table_('Attendance').rows.filter(function (a) { return a.player_id === row.id; })
-    .map(function (a) { return { t: a.timestamp, paid: a.paid === 'yes' }; })
+    .map(function (a) { return { t: a.timestamp, paid: a.paid === 'yes', charged: a.charged === 'yes', charge_at: chargeAt_(a) }; })
     .sort(function (a, b) { return a.t < b.t ? 1 : -1; });
   const v = publicPlayer_(row, null, today);
   v.attendance = att;
   v.count = att.length;
   v.unpaid_count = att.filter(function (a) { return !a.paid; }).length;
+  v.pending = att.filter(function (a) { return a.paid && !a.charged; }).map(function (a) { return a.charge_at; });
   v.month_count = att.filter(function (a) { return a.t.slice(0, 7) === today.slice(0, 7); }).length;
   v.last = att.length ? att[0].t : '';
   v.qr = appUrl_() + '?p=' + encodeURIComponent(row.id);
@@ -494,6 +537,69 @@ function publicPlayer_(r, stats, today) {
     v.last = s ? s.last : '';
   }
   return v;
+}
+
+/** Sessions reserved by a scan but not yet taken from the balance. */
+function pendingOf_(playerId) {
+  return table_('Attendance').rows.filter(function (a) { return a.player_id === playerId && a.paid === 'yes' && a.charged !== 'yes'; }).length;
+}
+/** Balance a new scan can use: the balance minus sessions already reserved. */
+function available_(r) { return balance_(r) - pendingOf_(r.id); }
+
+/** "HH:mm" when a scan's session gets taken from the balance. */
+function chargeAt_(a) {
+  if (a.charged === 'yes' || a.paid !== 'yes') return '';
+  const d = tsDate_(a.timestamp);
+  return d ? Utilities.formatDate(new Date(d.getTime() + CHARGE_AFTER_HOURS * 36e5), TZ, 'HH:mm') : '';
+}
+function tsDate_(ts) {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(ts || '');
+  if (!m) return null;
+  // timestamps are Cairo time; build the instant through an ISO string with Cairo's offset
+  const off = Utilities.formatDate(new Date(), TZ, 'XXX');
+  return new Date(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':00' + off);
+}
+function dueCutoff_() { return Utilities.formatDate(new Date(Date.now() - CHARGE_AFTER_HOURS * 36e5), TZ, 'yyyy-MM-dd HH:mm'); }
+
+function hasDueCharges_() {
+  const cut = dueCutoff_();
+  return table_('Attendance').rows.some(function (a) { return a.paid === 'yes' && a.charged !== 'yes' && a.timestamp <= cut; });
+}
+
+/**
+ * Take reserved sessions from balances: those scanned 4+ hours ago, or all of them when force is true.
+ * Limited to one player and/or one date when given. Returns how many sessions were taken.
+ */
+function settle_(playerId, force, date) {
+  const props = PropertiesService.getScriptProperties();
+  const at = table_('Attendance');
+  if (props.getProperty('CHARGE_V2') !== 'yes') {
+    // before this version the session was taken at scan time: mark those as already taken
+    at.rows.forEach(function (a) { if (a.paid === 'yes' && a.charged !== 'yes') { a.charged = 'yes'; update_(at, a); } });
+    props.setProperty('CHARGE_V2', 'yes');
+  }
+  const cut = dueCutoff_();
+  const pt = table_('Players');
+  let n = 0;
+  at.rows.forEach(function (a) {
+    if (a.paid !== 'yes' || a.charged === 'yes') return;
+    if (playerId && a.player_id !== playerId) return;
+    if (date && a.date !== date) return;
+    if (!force && a.timestamp > cut) return;
+    const r = findPlayer_(pt, a.player_id);
+    if (r) { r.balance = String(Math.max(0, balance_(r) - 1)); update_(pt, r); }
+    a.charged = 'yes';
+    update_(at, a);
+    n++;
+  });
+  return n;
+}
+
+/** Hourly trigger (made by setup): take sessions scanned 4+ hours ago. */
+function settleCharges() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { ensureSheets_(); settle_(null, false); } finally { lock.releaseLock(); }
 }
 
 function balance_(r) { return Math.max(0, parseInt(r.balance, 10) || 0); }

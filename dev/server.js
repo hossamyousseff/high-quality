@@ -47,6 +47,10 @@ function fmtDate(d, tz, fmt) {
     timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
   }).formatToParts(d).map(p => [p.type, p.value]));
   if (parts.hour === '24') parts.hour = '00';
+  if (fmt === 'XXX') {
+    const o = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' }).formatToParts(d).find(p => p.type === 'timeZoneName').value;
+    return o === 'GMT' ? '+00:00' : o.replace('GMT', '');
+  }
   return fmt.replace('yyyy', parts.year).replace('MM', parts.month).replace('dd', parts.day)
     .replace('HH', parts.hour).replace('mm', parts.minute);
 }

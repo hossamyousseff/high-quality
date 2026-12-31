@@ -50,6 +50,21 @@
     'برنامج فيتنس + فولي (8 حصص)': 'Fitness + volley program (8 classes)',
     'الباقة دي مش موجودة في فرع اللعيب': 'This package isn\'t available in the player\'s branch',
 
+    // ---- 4-hour deduction ----
+    'هتتخصم حصة من رصيد كل اللي دفعوا ولسه ماتخصمش منهم. تكمل؟': 'One session will be deducted from everyone who paid and hasn\'t been deducted yet. Continue?',
+    'مفيش حصة مستنية الخصم للعيب ده': 'This player has no session waiting to be deducted',
+    'الحصة هتتخصم من رصيده الساعة': 'The session will be deducted from the balance at',
+    'حصة محجوزة هتتخصم من رصيده الساعة': 'reserved session(s), deducted from the balance at',
+    'اخصم حصص اليوم ده دلوقتي': 'Deduct this day\'s sessions now',
+    'اخصمها دلوقتي': 'Deduct now',
+    'هيفضله': 'Will have',
+    'هتتخصم': 'deducted at',
+    'اتخصمت': 'Deducted',
+    'اتخصم': 'Deducted',
+    'دافعين': 'paid',
+    'مادفعوش': 'not paid',
+    'فيه': 'There are',
+
     // ---- long sentences ----
     'املا بياناتك، والطلب هيروح لصاحب الأكاديمية. أول ما يوافق تقدر تدخل بنفس اسم المستخدم وكلمة السر.': 'Fill in your details and the request goes to the academy owner. Once approved, log in with the same username and password.',
     'طلبك وصل لصاحب الأكاديمية. أول ما يوافق، ادخل بنفس اسم المستخدم وكلمة السر اللي كتبتهم.': 'Your request reached the academy owner. Once approved, log in with the username and password you chose.',

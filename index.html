@@ -456,7 +456,7 @@ async function doCheckin(code) {
         </div>
         <div style="text-align:center"><div class="bignum">${p.count}</div><div class="muted">تمرينة</div></div>
       </div>
-      <div id="payBox" style="margin-top:10px">${r.status === 'inactive' ? '' : payBanner(p, r.paid_now)}</div>
+      <div id="payBox" style="margin-top:10px">${r.status === 'inactive' ? '' : payBanner(p, r.paid_now, r.charge_at)}</div>
       <div class="card" style="margin-top:10px">
         <dl class="kv">
           <dt>وقت الحضور</dt><dd>${esc(r.time)}</dd>
@@ -480,11 +480,13 @@ async function doCheckin(code) {
   }
 }
 
-function payBanner(p, paidNow) {
+function payBanner(p, paidNow, chargeAt) {
   if (paidNow) {
+    const left = chargeAt ? p.balance - 1 : p.balance; // balance once today's session is taken
     return `<div class="result ok" style="display:block;text-align:center;padding:14px">
       <div style="font-size:24px;font-weight:800;color:var(--ok)">💰 دافع</div>
-      <div>${p.balance > 0 ? `فاضله <b>${p.balance}</b> ${p.balance === 1 ? 'تمرينة' : 'تمرينات'} في الرصيد` : 'دي آخر تمرينة في رصيده ⚠️ المرة الجاية لازم يدفع'}</div></div>`;
+      <div>${left > 0 ? `هيفضله <b>${left}</b> ${left === 1 ? 'تمرينة' : 'تمرينات'} في الرصيد` : 'دي آخر تمرينة في رصيده ⚠️ المرة الجاية لازم يدفع'}</div>
+      ${chargeAt ? `<div class="muted" style="margin-top:4px">⏳ الحصة هتتخصم من رصيده الساعة ${esc(chargeAt)}</div>` : ''}</div>`;
   }
   return `<div class="result error" style="display:block;text-align:center;padding:14px">
     <div style="font-size:24px;font-weight:800;color:var(--bad)">❌ مادفعش</div>
@@ -497,7 +499,7 @@ async function scanPay(id, key, btn) {
   try {
     const r = await call('addPackage', { id: id, key: key });
     beep(true);
-    $('#payBox').innerHTML = payBanner({ id: id, balance: r.balance }, r.paid_now);
+    $('#payBox').innerHTML = payBanner({ id: id, balance: r.balance }, r.paid_now, r.charge_at);
     toast(`اتسجل ${r.label} (${r.amount} ج) ✅`);
   } catch (e) { toast(e.message); busy(btn, false); }
 }
@@ -530,6 +532,23 @@ function stopScanner() {
 }
 
 /* ======================= today ======================= */
+function payState(a) {
+  if (!a.paid) return '<span class="chip bad">❌ مادفعش</span>';
+  if (!a.charged) return `<span class="chip ok">💰 دافع</span><br><small class="muted">⏳ هتتخصم ${esc(a.charge_at)}</small>`;
+  return '<span class="chip ok">💰 دافع</span><br><small class="muted">✔ اتخصمت</small>';
+}
+async function chargeDay(date, btn) {
+  if (!confirm('هتتخصم حصة من رصيد كل اللي دفعوا ولسه ماتخصمش منهم. تكمل؟')) return;
+  busy(btn, true);
+  try { const r = await call('chargeDayNow', { date: date, branch: S.branch }); toast(`اتخصم ${r.charged} حصة ✅`); renderToday(date); }
+  catch (e) { toast(e.message); busy(btn, false); }
+}
+async function chargeNow(btn) {
+  busy(btn, true);
+  try { const r = await call('chargeNow', { id: S.current.id }); toast(`اتخصمت — الرصيد ${r.balance}`); openPlayer(S.current.id); }
+  catch (e) { toast(e.message); busy(btn, false); }
+}
+
 async function renderToday(date) {
   $('#app').innerHTML = `<div class="card muted">جاري التحميل…</div>`;
   try {
@@ -543,10 +562,12 @@ async function renderToday(date) {
           <div class="stat"><b style="color:var(--bad)">${r.absent.length}</b><span>غابوا</span></div>
           <div class="stat"><b style="color:var(--brand)">${r.income || 0}<small style="font-size:12px"> ج</small></b><span>اتحصّل (${r.payments || 0} دفعة)</span></div>
         </div>
+        <div class="muted" style="margin-top:10px">💰 ${r.present.filter(x => x.paid).length} دافعين · ❌ ${r.present.filter(x => !x.paid).length} مادفعوش</div>
+        ${r.present.some(x => x.paid && !x.charged) ? `<button class="btn light block" style="margin-top:10px" onclick="chargeDay('${r.date}', this)">➖ اخصم حصص اليوم ده دلوقتي (${r.present.filter(x => x.paid && !x.charged).length})</button>` : ''}
       </div>
       <div class="card"><h3>✅ حضروا</h3><div class="list">${r.present.map(p => `
         <div class="item" onclick="openPlayer('${esc(p.id)}')"><div class="avatar sm">${esc(initials(p.name))}</div>
-        <div class="info"><b>${esc(p.name)}</b><span class="muted">${esc(p.id)}</span></div><div class="side">${esc(p.time)}</div></div>`).join('') || '<div class="muted">لسه محدش اتسجل</div>'}</div></div>
+        <div class="info"><b>${esc(p.name)}</b><span class="muted">${esc(p.id)}</span></div><div class="side">${esc(p.time)}<br>${payState(p)}</div></div>`).join('') || '<div class="muted">لسه محدش اتسجل</div>'}</div></div>
       <div class="card"><h3>❌ غابوا</h3><div class="list">${r.absent.map(p => `
         <div class="item" onclick="openPlayer('${esc(p.id)}')"><div class="avatar sm">${esc(initials(p.name))}</div>
         <div class="info"><b>${esc(p.name)}</b><span class="muted">${esc(p.id)} · ${esc(p.position || '')}</span></div><div class="side">${esc(p.group || '')}</div></div>`).join('') || '<div class="muted">الكل حضر 👏</div>'}</div></div>`;
@@ -634,9 +655,11 @@ function playerView(p, admin) {
       <button class="btn red sm" onclick="toggleActive()">${p.active ? '⛔ إيقاف الحساب' : '✅ تفعيل الحساب'}</button>
     </div>` : ''}
     ${p.payments && p.payments.length ? `<h3 style="margin-top:16px">المدفوعات</h3><div class="dates">${p.payments.map(x => `<span style="background:var(--okbg);color:var(--ok)">💳 ${esc(x.label)} · ${x.amount} ج · ${fmtDate(x.t.slice(0, 10))}</span>`).join('')}</div>` : ''}
+    ${admin && p.pending && p.pending.length ? `<div class="result duplicate" style="margin-top:12px;display:block">⏳ فيه ${p.pending.length} حصة محجوزة هتتخصم من رصيده الساعة ${esc(p.pending[0])}
+      <div style="height:8px"></div><button class="btn light block" onclick="chargeNow(this)">➖ اخصمها دلوقتي</button></div>` : ''}
     <h3 style="margin-top:16px">تواريخ الحضور (${p.attendance.length})
       ${p.unpaid_count ? `<span class="chip bad">${p.unpaid_count} تمرينة من غير دفع</span>` : ''}</h3>
-    <div class="dates" style="margin-top:8px">${p.attendance.map(a => `<span style="${a.paid ? '' : 'background:var(--badbg);color:var(--bad)'}">${a.paid ? '💰' : '❌'} ${dayName(a.t)} ${fmtDate(a.t)}</span>`).join('') || '<span class="muted">لسه مفيش حضور</span>'}</div>`;
+    <div class="dates" style="margin-top:8px">${p.attendance.map(a => `<span style="${a.paid ? '' : 'background:var(--badbg);color:var(--bad)'}">${a.paid ? (a.charged ? '💰' : '⏳') : '❌'} ${dayName(a.t)} ${fmtDate(a.t)}</span>`).join('') || '<span class="muted">لسه مفيش حضور</span>'}</div>`;
 }
 
 function playerForm(p) {
