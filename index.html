@@ -76,6 +76,9 @@
   .langsw.sm button.on{background:#fff;color:var(--brand2)}
   @media print{.langsw{display:none}}
   a.btn{text-decoration:none}
+  .prices{display:grid;gap:8px}
+  .price{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:12px;background:var(--brandbg)}
+  .price b{color:var(--brand2);font-size:17px}
   .reqrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eee;flex-wrap:wrap}
   label.check{display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:700;cursor:pointer}
   label.check input{width:20px;height:20px;margin:0;accent-color:var(--brand)}
@@ -926,9 +929,18 @@ async function renderMyProfile() {
         <div class="qrbox" id="qr"></div>
         <div style="font-weight:800;font-size:18px;direction:ltr">${esc(p.id)}</div>
       </div>
+      ${pricesCard(p)}
       <div class="card">${playerView(p, false).replace(/<h3 style="margin-top:16px">الـ QR بتاعك<\/h3>\s*<div class="qrbox" id="qr"><\/div>/, '')}</div>`;
     qrInto($('#qr'), qrText(p.id), 230);
   } catch (e) { $('#app').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+}
+
+function pricesCard(p) {
+  const list = (S.info.packages || []).filter(k => !p.branch || !k.branches || k.branches.includes(p.branch));
+  if (!list.length) return '';
+  return `<div class="card"><h2 style="margin-bottom:8px">💳 أسعار الباقات${p.branch ? ' · ' + esc(p.branch) : ''}</h2>
+    <div class="prices">${list.map(k => `<div class="price"><span>${esc(k.label)}</span><b>${k.price} ج</b></div>`).join('')}</div>
+    <p class="muted" style="margin:8px 0 0">الدفع بيكون للكابتن في التمرين. كل حضور بيخصم تمرينة من رصيدك.</p></div>`;
 }
 
 /* ======================= modal ======================= */

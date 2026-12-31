@@ -8,7 +8,7 @@ const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = Number(process.env.PORT) || 8787;
-const DB_FILE = path.join(__dirname, 'mock-db.json');
+const DB_FILE = process.env.HQ_DB || path.join(__dirname, 'mock-db.json');
 const LAN_IP = (Object.values(require('os').networkInterfaces()).flat()
   .find(i => i.family === 'IPv4' && !i.internal) || { address: 'localhost' }).address;
 

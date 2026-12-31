@@ -92,6 +92,9 @@
     'شحن': 'Top up',
     'مفيش': 'None',
 
+    'الدفع بيكون للكابتن في التمرين. كل حضور بيخصم تمرينة من رصيدك.': 'Pay the coach at training. Each attendance uses one session from your balance.',
+    'أسعار الباقات': 'Package prices',
+
     // ---- long sentences ----
     'املا بياناتك، والطلب هيروح لصاحب الأكاديمية. أول ما يوافق تقدر تدخل بنفس اسم المستخدم وكلمة السر.': 'Fill in your details and the request goes to the academy owner. Once approved, log in with the same username and password.',
     'طلبك وصل لصاحب الأكاديمية. أول ما يوافق، ادخل بنفس اسم المستخدم وكلمة السر اللي كتبتهم.': 'Your request reached the academy owner. Once approved, log in with the username and password you chose.',
