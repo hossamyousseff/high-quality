@@ -101,6 +101,11 @@ http.createServer((req, res) => {
     });
     return;
   }
+  const asset = /^\/([\w-]+\.png)$/.exec(req.url.split('?')[0]);
+  if (asset && fs.existsSync(path.join(ROOT, asset[1]))) {
+    res.writeHead(200, { 'Content-Type': 'image/png' });
+    return res.end(fs.readFileSync(path.join(ROOT, asset[1])));
+  }
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
   res.end(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'));
 }).listen(PORT, '0.0.0.0', () => console.log(`HQ dev server on http://localhost:${PORT}  (phone: http://${LAN_IP}:${PORT})`));

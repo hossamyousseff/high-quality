@@ -6,7 +6,8 @@
 <title>High Quality — أكاديمية الكرة الطائرة</title>
 <meta name="description" content="High Quality Volleyball Academy — حضور اللعيبة بالـ QR">
 <meta name="theme-color" content="#f26b1d">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23f26b1d'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='900' font-size='26' text-anchor='middle' fill='%23ffffff'%3EHQ%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="logo-192.png">
+<link rel="apple-touch-icon" href="logo-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -27,7 +28,7 @@
   .hidden{display:none!important}
 
   header.top{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:20}
-  .logo{width:40px;height:40px;border-radius:12px;background:var(--gold);color:var(--navy);display:grid;place-items:center;font-weight:800;font-size:16px;flex:none}
+  .logo{width:44px;height:44px;border-radius:50%;background:#fff;object-fit:cover;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.6)}
   .brand{flex:1;line-height:1.2}
   .brand b{display:block;font-size:17px;letter-spacing:.3px}
   .brand span{font-size:12px;opacity:.75}
@@ -66,7 +67,7 @@
 
   .auth{max-width:400px;margin:40px auto}
   .auth .hero{text-align:center;margin-bottom:18px}
-  .auth .hero .logo{width:72px;height:72px;font-size:26px;border-radius:20px;margin:0 auto 10px}
+  .auth .hero .logo{width:140px;height:140px;margin:0 auto 10px;display:block;box-shadow:0 0 0 4px var(--brand),0 8px 24px rgba(242,107,29,.25)}
   .auth .hero h1{margin:0;font-size:24px}
   .err{background:var(--badbg);color:var(--bad);padding:10px 12px;border-radius:12px;margin-top:10px;font-size:14px}
 
@@ -138,7 +139,7 @@
 <body>
 
 <header class="top hidden" id="topbar">
-  <div class="logo">HQ</div>
+  <img class="logo" src="logo-192.png" alt="High Quality">
   <div class="brand"><b>High Quality</b><span id="whoami">أكاديمية الكرة الطائرة</span></div>
   <button class="ghost" onclick="logout()">خروج</button>
 </header>
@@ -262,7 +263,7 @@ async function boot() {
 
 function authShell(inner) {
   $('#topbar').classList.add('hidden'); $('#tabs').classList.add('hidden');
-  $('#app').innerHTML = `<div class="auth"><div class="hero"><div class="logo">HQ</div><h1>High Quality</h1><div class="muted">أكاديمية الكرة الطائرة</div></div><div class="card">${inner}</div></div>`;
+  $('#app').innerHTML = `<div class="auth"><div class="hero"><img class="logo" src="logo-512.png" alt="High Quality"><h1>High Quality</h1><div class="muted">أكاديمية الكرة الطائرة</div></div><div class="card">${inner}</div></div>`;
 }
 
 function renderLogin() {
@@ -733,7 +734,7 @@ function printCard() {
   const p = S.current;
   $('#printArea').innerHTML = `
     <div class="pcard"><div class="pq" id="pqr"></div>
-      <div class="pt"><div class="acad">High Quality</div><div class="sub">أكاديمية الكرة الطائرة</div>
+      <div class="pt"><img src="logo-192.png" alt="" style="width:11mm;height:11mm;border-radius:50%;background:#fff;float:left;margin-left:2mm"><div class="acad">High Quality</div><div class="sub">أكاديمية الكرة الطائرة</div>
         <div class="nm">${esc(p.name)}</div><div class="pid">${esc(p.id)}</div>
         <div class="pos">${esc(p.position || '')}${p.jersey ? ' · #' + esc(p.jersey) : ''}</div></div>
       <div class="stripe"></div></div>`;
