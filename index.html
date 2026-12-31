@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>High Quality — أكاديمية الكرة الطائرة</title>
+<meta name="description" content="High Quality Volleyball Academy — حضور اللعيبة بالـ QR">
+<meta name="theme-color" content="#0b1d3a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23f5b301'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='900' font-size='26' text-anchor='middle' fill='%230b1d3a'%3EHQ%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root{
+    --navy:#0b1d3a; --navy2:#13294f; --gold:#f5b301; --gold2:#ffcf4a;
+    --bg:#f3f5f9; --card:#ffffff; --ink:#14213d; --muted:#6b7590; --line:#e3e7ef;
+    --ok:#12a150; --okbg:#e6f7ee; --warn:#c98200; --warnbg:#fff5dc; --bad:#d63b3b; --badbg:#fdeaea;
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:'Cairo',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;min-height:100vh}
+  button,input,select,textarea{font-family:inherit;font-size:15px}
+  .hidden{display:none!important}
+
+  header.top{background:var(--navy);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:20}
+  .logo{width:40px;height:40px;border-radius:12px;background:var(--gold);color:var(--navy);display:grid;place-items:center;font-weight:800;font-size:16px;flex:none}
+  .brand{flex:1;line-height:1.2}
+  .brand b{display:block;font-size:17px;letter-spacing:.3px}
+  .brand span{font-size:12px;opacity:.75}
+  .top .ghost{background:transparent;border:1px solid rgba(255,255,255,.3);color:#fff;padding:6px 12px;border-radius:10px;cursor:pointer}
+
+  nav.tabs{display:flex;background:var(--navy2);overflow-x:auto;position:sticky;top:68px;z-index:19}
+  nav.tabs button{flex:1;min-width:84px;background:none;border:none;color:#c9d3e8;padding:12px 8px;cursor:pointer;font-weight:600;border-bottom:3px solid transparent;white-space:nowrap}
+  nav.tabs button.on{color:#fff;border-bottom-color:var(--gold)}
+
+  main{max-width:760px;margin:0 auto;padding:16px}
+  .card{background:var(--card);border-radius:var(--radius);padding:16px;box-shadow:0 1px 3px rgba(11,29,58,.07);margin-bottom:14px}
+  h2{font-size:19px;margin:0 0 12px}
+  h3{font-size:16px;margin:0 0 10px}
+  .muted{color:var(--muted);font-size:13px}
+
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px;font-weight:600}
+  input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);outline:none}
+  input:focus,select:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(245,179,1,.2)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+  @media (max-width:520px){.grid2{grid-template-columns:1fr}}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:none;border-radius:12px;padding:11px 16px;font-weight:700;cursor:pointer;background:var(--navy);color:#fff}
+  .btn.gold{background:var(--gold);color:var(--navy)}
+  .btn.light{background:#eef1f7;color:var(--ink)}
+  .btn.red{background:var(--badbg);color:var(--bad)}
+  .btn.green{background:var(--okbg);color:var(--ok)}
+  .btn.block{width:100%}
+  .btn.sm{padding:7px 11px;font-size:13px;border-radius:10px}
+  .btn:disabled{opacity:.6;cursor:wait}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .row > .grow{flex:1;min-width:140px}
+
+  .auth{max-width:400px;margin:40px auto}
+  .auth .hero{text-align:center;margin-bottom:18px}
+  .auth .hero .logo{width:72px;height:72px;font-size:26px;border-radius:20px;margin:0 auto 10px}
+  .auth .hero h1{margin:0;font-size:24px}
+  .err{background:var(--badbg);color:var(--bad);padding:10px 12px;border-radius:12px;margin-top:10px;font-size:14px}
+
+  /* scan result */
+  #reader{width:100%;border-radius:14px;overflow:hidden;background:#000}
+  #reader video{border-radius:14px}
+  .result{border-radius:var(--radius);padding:16px;display:flex;gap:14px;align-items:center;border:2px solid transparent}
+  .result.ok{background:var(--okbg);border-color:var(--ok)}
+  .result.duplicate{background:var(--warnbg);border-color:var(--warn)}
+  .result.inactive,.result.error{background:var(--badbg);border-color:var(--bad)}
+  .result .status{font-weight:800;font-size:18px}
+  .result.ok .status{color:var(--ok)} .result.duplicate .status{color:var(--warn)} .result.inactive .status,.result.error .status{color:var(--bad)}
+  .bignum{font-size:34px;font-weight:800;line-height:1}
+
+  .avatar{width:64px;height:64px;border-radius:50%;object-fit:cover;background:var(--navy);color:var(--gold);display:grid;place-items:center;font-weight:800;font-size:24px;flex:none}
+  .avatar.lg{width:96px;height:96px;font-size:34px}
+  .avatar.sm{width:40px;height:40px;font-size:16px}
+
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .chip{background:#eef1f7;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600}
+  .chip.ok{background:var(--okbg);color:var(--ok)} .chip.bad{background:var(--badbg);color:var(--bad)} .chip.warn{background:var(--warnbg);color:var(--warn)}
+
+  .list .item{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+  .list .item:last-child{border-bottom:none}
+  .list .item .info{flex:1;min-width:0}
+  .list .item .info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .list .item .side{text-align:left;font-size:13px;color:var(--muted)}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .stat{background:#f6f8fc;border-radius:14px;padding:12px;text-align:center}
+  .stat b{display:block;font-size:24px}
+  .stat span{font-size:12px;color:var(--muted)}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
+  .kv dt{color:var(--muted)} .kv dd{margin:0;font-weight:600}
+  .qrbox{display:flex;justify-content:center;padding:10px;background:#fff;border-radius:12px}
+  .qrbox img,.qrbox canvas{max-width:100%}
+  .dates{display:flex;flex-wrap:wrap;gap:6px}
+  .dates span{background:#f1f4fa;border-radius:8px;padding:4px 8px;font-size:12px}
+
+  .modal-bg{position:fixed;inset:0;background:rgba(11,29,58,.55);display:flex;align-items:flex-end;justify-content:center;z-index:50;padding:0}
+  .modal{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px 24px}
+  @media (min-width:600px){.modal-bg{align-items:center}.modal{border-radius:20px}}
+  .modal .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+  .x{background:#eef1f7;border:none;width:34px;height:34px;border-radius:50%;cursor:pointer;font-size:18px}
+
+  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 18px;border-radius:12px;z-index:60;font-weight:600;max-width:90vw}
+  .cred{background:var(--navy);color:#fff;border-radius:14px;padding:14px;text-align:center}
+  .cred b{color:var(--gold);font-size:22px;letter-spacing:1px;direction:ltr;display:inline-block}
+
+  /* printable card */
+  #printArea{display:none}
+  .pcard{width:86mm;height:54mm;border-radius:4mm;background:var(--navy);color:#fff;display:flex;align-items:center;gap:4mm;padding:4mm;font-family:'Cairo',sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow:hidden;position:relative}
+  .pcard .pq{background:#fff;border-radius:2.5mm;padding:2mm;flex:none}
+  .pcard .pq img,.pcard .pq canvas{width:32mm!important;height:32mm!important;display:block}
+  .pcard .pt{flex:1;min-width:0}
+  .pcard .pt .acad{color:var(--gold);font-weight:800;font-size:13pt;line-height:1.1}
+  .pcard .pt .sub{font-size:7pt;opacity:.8}
+  .pcard .pt .nm{font-size:12pt;font-weight:800;margin-top:3mm;line-height:1.2}
+  .pcard .pt .pid{font-size:10pt;font-weight:700;direction:ltr;text-align:right;color:var(--gold2)}
+  .pcard .pt .pos{font-size:8pt;opacity:.85}
+  .pcard .stripe{position:absolute;left:0;bottom:0;width:100%;height:2mm;background:var(--gold)}
+  @media print{
+    body > *:not(#printArea){display:none!important}
+    #printArea{display:block!important}
+    body{background:#fff}
+    @page{margin:10mm}
+  }
+</style>
+</head>
+<body>
+
+<header class="top hidden" id="topbar">
+  <div class="logo">HQ</div>
+  <div class="brand"><b>High Quality</b><span id="whoami">أكاديمية الكرة الطائرة</span></div>
+  <button class="ghost" onclick="logout()">خروج</button>
+</header>
+<nav class="tabs hidden" id="tabs"></nav>
+
+<main id="app"><div class="card muted" style="text-align:center">جاري التحميل…</div></main>
+
+<div id="modalRoot"></div>
+<div id="printArea"></div>
+
+<script>
+/* ======================= state & backend ======================= */
+const POSITIONS = ['ضارب (Outside)', 'معد (Setter)', 'بلوكر (Middle)', 'ضارب مقابل (Opposite)', 'ليبرو (Libero)', 'لسه بيتحدد'];
+const S = { token: store('get', 'hq_token') || '', role: '', user: null, info: null, params: {}, tab: 'scan', scanner: null, lastCode: '', lastCodeAt: 0, pendingCheckin: '' };
+
+function store(op, k, v) {
+  try {
+    if (op === 'get') return localStorage.getItem(k);
+    if (op === 'set') localStorage.setItem(k, v);
+    if (op === 'del') localStorage.removeItem(k);
+  } catch (e) { return null; }
+}
+
+/* Google Apps Script backend address (Deploy → Web app URL). Local testing uses /__api. */
+const API_URL = 'PASTE_APPS_SCRIPT_URL_HERE';
+const IS_LOCAL = /^(localhost|127\.|10\.|192\.168\.|172\.)/.test(location.hostname);
+const SITE = location.origin + location.pathname;
+
+async function call(action, payload) {
+  let r;
+  try {
+    // text/plain body = "simple" request, so Apps Script answers without a CORS preflight
+    const res = await fetch(IS_LOCAL ? '/__api' : API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: action, token: S.token, payload: payload || {} })
+    });
+    r = await res.json();
+  } catch (e) {
+    throw new Error('مفيش اتصال بالسيرفر، اتأكد من النت وجرب تاني');
+  }
+  if (r && r.ok) return r.data;
+  const msg = (r && r.error) || 'حصل خطأ';
+  if (msg.indexOf('AUTH:') === 0) { logout(true); throw new Error(msg.slice(5).trim()); }
+  throw new Error(msg);
+}
+
+function getParams() {
+  const p = Object.fromEntries(new URLSearchParams(location.search));
+  // clear ?p= so a page refresh doesn't re-scan
+  if (location.search) history.replaceState(null, '', SITE);
+  return Promise.resolve(p);
+}
+
+/* ======================= helpers ======================= */
+const $ = (s, r) => (r || document).querySelector(s);
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function initials(n) { n = String(n || '').trim(); return n ? n[0] : '?'; }
+function avatar(p, cls) {
+  return p && p.photo ? `<img class="avatar ${cls || ''}" src="${esc(p.photo)}" alt="">` : `<div class="avatar ${cls || ''}">${esc(initials(p && p.name))}</div>`;
+}
+function fmtDate(ts) {
+  if (!ts) return '—';
+  const d = ts.slice(0, 10).split('-');
+  const t = ts.length > 10 ? ' ' + ts.slice(11, 16) : '';
+  return `${d[2]}/${d[1]}/${d[0]}${t}`;
+}
+function dayName(ts) {
+  if (!ts) return '';
+  const d = ts.slice(0, 10).split('-').map(Number);
+  return ['الأحد', 'الإتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'][new Date(Date.UTC(d[0], d[1] - 1, d[2])).getUTCDay()];
+}
+function subChip(p) {
+  if (p.sub_status === 'paid') return `<span class="chip ok">الاشتراك سارٍ لحد ${fmtDate(p.paid_until)}</span>`;
+  if (p.sub_status === 'expired') return `<span class="chip bad">الاشتراك خلص ${fmtDate(p.paid_until)}</span>`;
+  return `<span class="chip warn">مفيش اشتراك متسجل</span>`;
+}
+function toast(msg) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2600);
+}
+function busy(btn, on) { if (!btn) return; btn.disabled = on; if (on) { btn.dataset.t = btn.innerHTML; btn.innerHTML = 'لحظة…'; } else if (btn.dataset.t) btn.innerHTML = btn.dataset.t; }
+function beep(ok) {
+  try {
+    const a = new (window.AudioContext || window.webkitAudioContext)();
+    const o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = ok ? 880 : 300; o.connect(g); g.connect(a.destination);
+    g.gain.setValueAtTime(.2, a.currentTime); o.start(); o.stop(a.currentTime + (ok ? .15 : .35));
+    if (navigator.vibrate) navigator.vibrate(ok ? 80 : [80, 60, 80]);
+  } catch (e) {}
+}
+function qrInto(el, text, size) {
+  el.innerHTML = '';
+  new QRCode(el, { text: text, width: size || 200, height: size || 200, correctLevel: QRCode.CorrectLevel.M });
+}
+function qrText(id) { return SITE + '?p=' + encodeURIComponent(id); }
+function waLink(phone, text) {
+  let p = String(phone || '').replace(/\D/g, '');
+  if (p.startsWith('0')) p = '2' + p;
+  return `https://wa.me/${p}?text=${encodeURIComponent(text)}`;
+}
+
+/* ======================= boot & auth ======================= */
+async function boot() {
+  try {
+    const [info, params] = await Promise.all([call('info'), getParams()]);
+    S.info = info; S.params = params;
+    if (params.p) S.pendingCheckin = params.p;
+    if (!info.hasAdmin) return renderSetup();
+    if (S.token) {
+      try { const me = await call('me'); S.role = me.role; S.user = me.user; return enter(); }
+      catch (e) { S.token = ''; }
+    }
+    renderLogin();
+  } catch (e) {
+    $('#app').innerHTML = `<div class="card err">${esc(e.message)}</div>`;
+  }
+}
+
+function authShell(inner) {
+  $('#topbar').classList.add('hidden'); $('#tabs').classList.add('hidden');
+  $('#app').innerHTML = `<div class="auth"><div class="hero"><div class="logo">HQ</div><h1>High Quality</h1><div class="muted">أكاديمية الكرة الطائرة</div></div><div class="card">${inner}</div></div>`;
+}
+
+function renderLogin() {
+  authShell(`
+    <h2>تسجيل الدخول</h2>
+    ${S.pendingCheckin ? '<div class="chip warn" style="margin-bottom:6px">سجّل دخول المدرب علشان يتسجل حضور اللعيب</div>' : ''}
+    <form id="loginForm">
+      <label>الـ ID أو اسم المستخدم</label>
+      <input name="id" autocomplete="username" placeholder="مثال: HQ-0001" required>
+      <label>كلمة السر</label>
+      <input name="password" type="password" autocomplete="current-password" required>
+      <div style="height:14px"></div>
+      <button class="btn gold block">دخول</button>
+      <div id="loginErr"></div>
+    </form>`);
+  $('#loginForm').onsubmit = async function (ev) {
+    ev.preventDefault();
+    const btn = this.querySelector('button'); busy(btn, true); $('#loginErr').innerHTML = '';
+    try {
+      const r = await call('login', { id: this.id.value, password: this.password.value });
+      saveSession(r); enter();
+    } catch (e) { $('#loginErr').innerHTML = `<div class="err">${esc(e.message)}</div>`; busy(btn, false); }
+  };
+}
+
+function renderSetup() {
+  authShell(`
+    <h2>أول مرة؟ اعمل حساب المدير</h2>
+    <p class="muted" style="margin-top:0">الحساب ده هو اللي هيضيف اللعيبة ويسجل الحضور. احفظ البيانات كويس.</p>
+    <form id="setupForm">
+      <label>اسمك</label><input name="name" placeholder="مثال: كابتن أحمد">
+      <label>اسم المستخدم (بالإنجليزي)</label><input name="username" required autocomplete="username">
+      <label>كلمة السر (6 حروف على الأقل)</label><input name="password" type="password" minlength="6" required autocomplete="new-password">
+      <div style="height:14px"></div>
+      <button class="btn gold block">إنشاء الحساب</button>
+      <div id="setupErr"></div>
+    </form>`);
+  $('#setupForm').onsubmit = async function (ev) {
+    ev.preventDefault();
+    const btn = this.querySelector('button'); busy(btn, true);
+    try {
+      const r = await call('setupAdmin', { name: this.name.value, username: this.username.value, password: this.password.value });
+      S.info.hasAdmin = true; saveSession(r); enter();
+    } catch (e) { $('#setupErr').innerHTML = `<div class="err">${esc(e.message)}</div>`; busy(btn, false); }
+  };
+}
+
+function saveSession(r) { S.token = r.token; S.role = r.role; S.user = r.user; store('set', 'hq_token', r.token); }
+
+function logout(silent) {
+  stopScanner();
+  S.token = ''; S.role = ''; S.user = null; store('del', 'hq_token');
+  closeModal();
+  renderLogin();
+  if (silent === true) toast('انتهت الجلسة، سجل دخول تاني');
+}
+
+function enter() {
+  $('#topbar').classList.remove('hidden');
+  $('#whoami').textContent = S.role === 'admin' ? 'المدرب: ' + (S.user.name || S.user.username) : S.user.name;
+  if (S.role === 'admin') {
+    const tabs = [['scan', 'سكان'], ['today', 'النهارده'], ['players', 'اللعيبة'], ['absent', 'الغياب'], ['settings', 'الإعدادات']];
+    $('#tabs').innerHTML = tabs.map(t => `<button data-t="${t[0]}">${t[1]}</button>`).join('');
+    $('#tabs').classList.remove('hidden');
+    $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.t));
+    go('scan');
+    if (S.pendingCheckin) { const p = S.pendingCheckin; S.pendingCheckin = ''; doCheckin(p); }
+  } else {
+    $('#tabs').classList.add('hidden');
+    S.pendingCheckin = '';
+    renderMyProfile();
+  }
+}
+
+function go(tab) {
+  if (tab !== 'scan') stopScanner();
+  S.tab = tab;
+  $('#tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  ({ scan: renderScan, today: renderToday, players: renderPlayers, absent: renderAbsent, settings: renderSettings })[tab]();
+}
+
+/* ======================= scan ======================= */
+function renderScan() {
+  $('#app').innerHTML = `
+    <div class="card">
+      <h2>تسجيل الحضور</h2>
+      <div id="reader" class="hidden"></div>
+      <div class="row" style="margin-top:10px">
+        <label class="btn gold grow" style="margin:0;color:var(--navy)">📸 صوّر الكود
+          <input type="file" accept="image/*" capture="environment" id="snapIn" class="hidden"></label>
+        <button class="btn light grow" id="camBtn" onclick="toggleScanner()">🎥 كاميرا مباشرة</button>
+      </div>
+      <div id="fileReader" class="hidden"></div>
+      <form class="row" id="manualForm" style="margin-top:10px">
+        <input class="grow" name="code" placeholder="أو اكتب الـ ID (مثال: HQ-0001 أو 1)">
+        <button class="btn">سجّل</button>
+      </form>
+      <p class="muted" style="margin-bottom:0">ممكن كمان تفتح كاميرا الموبايل العادية وتصوّر الـQR، هيفتح الموقع ويسجل الحضور لوحده طالما إنت مسجل دخول.</p>
+    </div>
+    <div id="scanResult"></div>
+    <div id="scanLog" class="card hidden"><h3>اتسجلوا دلوقتي</h3><div class="list" id="scanLogList"></div></div>`;
+  $('#snapIn').onchange = async function () {
+    const f = this.files[0]; this.value = ''; if (!f) return;
+    if (typeof Html5Qrcode === 'undefined') return toast('مكتبة قراءة الكود مش متاحة، اكتب الـ ID');
+    $('#scanResult').innerHTML = `<div class="card muted">بقرا الكود…</div>`;
+    try {
+      const text = await new Html5Qrcode('fileReader').scanFile(f, false);
+      doCheckin(text);
+    } catch (e) {
+      beep(false);
+      $('#scanResult').innerHTML = `<div class="result error"><div><div class="status">❌ مش قادر أقرا الكود</div><div>قرّب الموبايل من الكود وخلي الصورة واضحة وجرب تاني</div></div></div>`;
+    }
+  };
+  $('#manualForm').onsubmit = function (ev) {
+    ev.preventDefault();
+    const v = this.code.value.trim(); if (!v) return;
+    this.code.value = ''; doCheckin(v);
+  };
+  renderScanLog();
+}
+
+S.log = [];
+function renderScanLog() {
+  const box = $('#scanLog'); if (!box) return;
+  box.classList.toggle('hidden', !S.log.length);
+  $('#scanLogList').innerHTML = S.log.map(x => `
+    <div class="item" onclick="openPlayer('${esc(x.id)}')">${avatar(x, 'sm')}
+      <div class="info"><b>${esc(x.name)}</b><span class="muted">${esc(x.position || '')}</span></div>
+      <div class="side">${esc(x.time)}<br>${x.status === 'ok' ? 'تمرينة ' + x.count : 'متسجل قبل كده'}</div></div>`).join('');
+}
+
+async function doCheckin(code) {
+  const box = $('#scanResult');
+  if (box) box.innerHTML = `<div class="card muted">جاري تسجيل ${esc(code)}…</div>`;
+  try {
+    const r = await call('checkin', { id: code });
+    const p = r.player;
+    const title = { ok: '✅ اتسجل حضوره', duplicate: '⚠️ متسجل النهارده قبل كده', inactive: '⛔ الحساب موقوف' }[r.status];
+    beep(r.status === 'ok');
+    $('#scanResult').innerHTML = `
+      <div class="result ${r.status}">
+        ${avatar(p, 'lg')}
+        <div style="flex:1;min-width:0">
+          <div class="status">${title}</div>
+          <div style="font-size:20px;font-weight:800">${esc(p.name)}</div>
+          <div class="muted">${esc(p.id)} · ${esc(p.position || 'المركز مش متحدد')}${p.jersey ? ' · رقم ' + esc(p.jersey) : ''}</div>
+          <div class="chips">${subChip(p)}${p.group ? `<span class="chip">${esc(p.group)}</span>` : ''}</div>
+        </div>
+        <div style="text-align:center"><div class="bignum">${p.count}</div><div class="muted">تمرينة</div></div>
+      </div>
+      <div class="card" style="margin-top:10px">
+        <dl class="kv">
+          <dt>وقت الحضور</dt><dd>${esc(r.time)}</dd>
+          <dt>آخر حضور قبل كده</dt><dd>${p.last_before ? dayName(p.last_before) + ' ' + fmtDate(p.last_before) : 'أول تمرينة له 🎉'}</dd>
+          <dt>تمرينات الشهر ده</dt><dd>${p.month_count}</dd>
+          ${p.birthdate ? `<dt>تاريخ الميلاد</dt><dd>${fmtDate(p.birthdate)}</dd>` : ''}
+          ${p.height ? `<dt>الطول</dt><dd>${esc(p.height)} سم</dd>` : ''}
+          ${p.parent_phone ? `<dt>ولي الأمر</dt><dd dir="ltr" style="text-align:right">${esc(p.parent_phone)}</dd>` : ''}
+          ${p.notes ? `<dt>ملاحظات</dt><dd>${esc(p.notes)}</dd>` : ''}
+        </dl>
+        <div style="height:10px"></div>
+        <button class="btn light sm" onclick="openPlayer('${esc(p.id)}')">الملف الكامل</button>
+      </div>`;
+    if (r.status !== 'inactive') {
+      S.log = [Object.assign({}, p, { time: r.time, status: r.status })].concat(S.log.filter(x => x.id !== p.id)).slice(0, 40);
+      renderScanLog();
+    }
+  } catch (e) {
+    beep(false);
+    if ($('#scanResult')) $('#scanResult').innerHTML = `<div class="result error"><div><div class="status">❌ مش متسجل</div><div>${esc(e.message)}</div></div></div>`;
+  }
+}
+
+function toggleScanner() { S.scanner ? stopScanner() : startScanner(); }
+
+function startScanner() {
+  const el = $('#reader'); if (!el) return;
+  if (typeof Html5Qrcode === 'undefined') return toast('مكتبة الكاميرا مش متاحة، استخدم كاميرا الموبايل أو اكتب الـ ID');
+  el.classList.remove('hidden');
+  S.scanner = new Html5Qrcode('reader');
+  S.scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 230, height: 230 } }, function (text) {
+    const now = Date.now();
+    if (text === S.lastCode && now - S.lastCodeAt < 6000) return;
+    S.lastCode = text; S.lastCodeAt = now;
+    doCheckin(text);
+  }).then(() => { $('#camBtn').textContent = '⏹ اقفل الكاميرا'; })
+    .catch(err => {
+      S.scanner = null; el.classList.add('hidden');
+      toast('الكاميرا المباشرة مش شغالة هنا، استخدم زرار "صوّر الكود"');
+    });
+}
+
+function stopScanner() {
+  if (!S.scanner) return;
+  const sc = S.scanner; S.scanner = null;
+  sc.stop().catch(() => {}).finally(() => { try { sc.clear(); } catch (e) {} });
+  const el = $('#reader'); if (el) el.classList.add('hidden');
+  const b = $('#camBtn'); if (b) b.textContent = '🎥 كاميرا مباشرة';
+}
+
+/* ======================= today ======================= */
+async function renderToday(date) {
+  $('#app').innerHTML = `<div class="card muted">جاري التحميل…</div>`;
+  try {
+    const r = await call('todayReport', { date: date || '' });
+    $('#app').innerHTML = `
+      <div class="card">
+        <div class="row"><h2 class="grow" style="margin:0">حضور يوم ${dayName(r.date)}</h2>
+          <input type="date" value="${r.date}" style="width:auto" onchange="renderToday(this.value)"></div>
+        <div class="stats" style="margin-top:12px">
+          <div class="stat"><b style="color:var(--ok)">${r.present.length}</b><span>حضروا</span></div>
+          <div class="stat"><b style="color:var(--bad)">${r.absent.length}</b><span>غابوا</span></div>
+          <div class="stat"><b>${r.present.length + r.absent.length}</b><span>إجمالي</span></div>
+        </div>
+      </div>
+      <div class="card"><h3>✅ حضروا</h3><div class="list">${r.present.map(p => `
+        <div class="item" onclick="openPlayer('${esc(p.id)}')"><div class="avatar sm">${esc(initials(p.name))}</div>
+        <div class="info"><b>${esc(p.name)}</b><span class="muted">${esc(p.id)}</span></div><div class="side">${esc(p.time)}</div></div>`).join('') || '<div class="muted">لسه محدش اتسجل</div>'}</div></div>
+      <div class="card"><h3>❌ غابوا</h3><div class="list">${r.absent.map(p => `
+        <div class="item" onclick="openPlayer('${esc(p.id)}')"><div class="avatar sm">${esc(initials(p.name))}</div>
+        <div class="info"><b>${esc(p.name)}</b><span class="muted">${esc(p.id)} · ${esc(p.position || '')}</span></div><div class="side">${esc(p.group || '')}</div></div>`).join('') || '<div class="muted">الكل حضر 👏</div>'}</div></div>`;
+  } catch (e) { $('#app').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+}
+
+/* ======================= players ======================= */
+async function renderPlayers() {
+  $('#app').innerHTML = `<div class="card muted">جاري التحميل…</div>`;
+  try {
+    S.players = await call('listPlayers');
+    $('#app').innerHTML = `
+      <div class="card">
+        <div class="row"><h2 class="grow" style="margin:0">اللعيبة (${S.players.length})</h2>
+          <button class="btn gold" onclick="playerForm()">+ لعيب جديد</button></div>
+        <input id="pSearch" placeholder="ابحث بالاسم أو الـ ID أو المركز" style="margin-top:12px">
+        <div class="list" id="pList" style="margin-top:6px"></div>
+      </div>`;
+    $('#pSearch').oninput = drawPlayerList;
+    drawPlayerList();
+  } catch (e) { $('#app').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+}
+
+function drawPlayerList() {
+  const q = ($('#pSearch').value || '').trim().toLowerCase();
+  const list = S.players.filter(p => !q || [p.name, p.id, p.position, p.group].join(' ').toLowerCase().includes(q));
+  $('#pList').innerHTML = list.map(p => `
+    <div class="item" onclick="openPlayer('${esc(p.id)}')">
+      <div class="avatar sm">${esc(initials(p.name))}</div>
+      <div class="info"><b>${esc(p.name)}${p.active ? '' : ' <span class="chip bad">موقوف</span>'}</b>
+        <span class="muted">${esc(p.id)} · ${esc(p.position || '—')}${p.group ? ' · ' + esc(p.group) : ''}</span></div>
+      <div class="side"><b style="color:var(--ink);font-size:16px">${p.count}</b> تمرينة<br>${p.sub_status === 'expired' ? '<span style="color:var(--bad)">الاشتراك خلص</span>' : (p.last ? fmtDate(p.last.slice(0, 10)) : 'لسه ماجاش')}</div>
+    </div>`).join('') || `<div class="muted" style="padding:10px 0">${S.players.length ? 'مفيش نتايج' : 'لسه مفيش لعيبة. دوس "لعيب جديد".'}</div>`;
+}
+
+async function openPlayer(id) {
+  stopScanner();
+  openModal(`<div class="muted">جاري التحميل…</div>`);
+  try {
+    const p = await call('playerDetail', { id: id });
+    S.current = p;
+    $('#modalBody').innerHTML = playerView(p, true);
+    qrInto($('#qr'), qrText(p.id), 200);
+  } catch (e) { $('#modalBody').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+function playerView(p, admin) {
+  return `
+    <div class="row" style="gap:14px">${avatar(p, 'lg')}
+      <div class="grow"><div style="font-size:21px;font-weight:800">${esc(p.name)}</div>
+        <div class="muted" dir="ltr" style="text-align:right">${esc(p.id)}</div>
+        <div class="chips">${subChip(p)}${p.active ? '' : '<span class="chip bad">الحساب موقوف</span>'}</div></div></div>
+    <div class="stats" style="margin:14px 0">
+      <div class="stat"><b>${p.count}</b><span>إجمالي التمرينات</span></div>
+      <div class="stat"><b>${p.month_count}</b><span>الشهر ده</span></div>
+      <div class="stat"><b style="font-size:15px;line-height:28px">${p.last ? fmtDate(p.last.slice(0, 10)) : '—'}</b><span>آخر حضور</span></div>
+    </div>
+    <dl class="kv">
+      <dt>المركز</dt><dd>${esc(p.position || '—')}</dd>
+      <dt>رقم القميص</dt><dd>${esc(p.jersey || '—')}</dd>
+      <dt>المجموعة</dt><dd>${esc(p.group || '—')}</dd>
+      <dt>تاريخ الميلاد</dt><dd>${p.birthdate ? fmtDate(p.birthdate) : '—'}</dd>
+      <dt>الطول</dt><dd>${p.height ? esc(p.height) + ' سم' : '—'}</dd>
+      <dt>تليفونه</dt><dd dir="ltr" style="text-align:right">${esc(p.phone || '—')}</dd>
+      <dt>ولي الأمر</dt><dd dir="ltr" style="text-align:right">${esc(p.parent_phone || '—')}</dd>
+      <dt>تاريخ الاشتراك</dt><dd>${p.join_date ? fmtDate(p.join_date) : '—'}</dd>
+      ${p.notes ? `<dt>ملاحظات</dt><dd>${esc(p.notes)}</dd>` : ''}
+    </dl>
+    <h3 style="margin-top:16px">الـ QR بتاعك</h3>
+    <div class="qrbox" id="qr"></div>
+    ${admin ? `
+    <div class="row" style="margin-top:12px">
+      <button class="btn gold sm" onclick="printCard()">🖨 اطبع الكارت</button>
+      <button class="btn light sm" onclick="playerForm(S.current)">✏️ تعديل</button>
+      <button class="btn green sm" onclick="renewSub()">💳 تجديد الاشتراك</button>
+      <button class="btn light sm" onclick="resetPw()">🔑 كلمة سر جديدة</button>
+      <button class="btn red sm" onclick="toggleActive()">${p.active ? '⛔ إيقاف الحساب' : '✅ تفعيل الحساب'}</button>
+    </div>` : ''}
+    <h3 style="margin-top:16px">تواريخ الحضور (${p.attendance.length})</h3>
+    <div class="dates">${p.attendance.map(t => `<span>${dayName(t)} ${fmtDate(t)}</span>`).join('') || '<span class="muted">لسه مفيش حضور</span>'}</div>`;
+}
+
+function playerForm(p) {
+  const edit = !!p; p = p || {};
+  const pos = POSITIONS.map(x => `<option ${p.position === x ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  openModal(`
+    <h2>${edit ? 'تعديل بيانات ' + esc(p.name) : 'لعيب جديد'}</h2>
+    <form id="pForm">
+      <div class="row" style="gap:14px;margin-top:6px">
+        <div id="photoPrev">${avatar(p, 'lg')}</div>
+        <div class="grow"><label style="margin-top:0">صورة اللعيب</label><input type="file" accept="image/*" id="photoIn"></div>
+      </div>
+      <label>الاسم بالكامل *</label><input name="name" required value="${esc(p.name)}">
+      <div class="grid2">
+        <div><label>المركز</label><select name="position"><option value="">—</option>${pos}</select></div>
+        <div><label>رقم القميص</label><input name="jersey" inputmode="numeric" value="${esc(p.jersey)}"></div>
+        <div><label>تاريخ الميلاد</label><input name="birthdate" type="date" value="${esc(p.birthdate)}"></div>
+        <div><label>الطول (سم)</label><input name="height" inputmode="numeric" value="${esc(p.height)}"></div>
+        <div><label>تليفون اللعيب</label><input name="phone" type="tel" dir="ltr" value="${esc(p.phone)}"></div>
+        <div><label>تليفون ولي الأمر</label><input name="parent_phone" type="tel" dir="ltr" value="${esc(p.parent_phone)}"></div>
+        <div><label>المجموعة</label><input name="group" placeholder="مثال: تحت 14" value="${esc(p.group)}"></div>
+        <div><label>تاريخ الاشتراك في الأكاديمية</label><input name="join_date" type="date" value="${esc(p.join_date)}"></div>
+        <div><label>الاشتراك مدفوع لحد</label><input name="paid_until" type="date" value="${esc(p.paid_until)}"></div>
+        ${edit ? '' : '<div><label>كلمة السر (سيبها فاضية تتعمل لوحدها)</label><input name="password" dir="ltr"></div>'}
+      </div>
+      <label>ملاحظات</label><textarea name="notes" rows="2">${esc(p.notes)}</textarea>
+      <div style="height:14px"></div>
+      <button class="btn gold block">${edit ? 'حفظ التعديلات' : 'إضافة اللعيب'}</button>
+      <div id="pErr"></div>
+    </form>`);
+  let photo; // undefined = unchanged
+  $('#photoIn').onchange = async function () {
+    const f = this.files[0]; if (!f) return;
+    try { photo = await shrinkImage(f); $('#photoPrev').innerHTML = `<img class="avatar lg" src="${photo}">`; }
+    catch (e) { toast('مش قادر أقرا الصورة'); }
+  };
+  $('#pForm').onsubmit = async function (ev) {
+    ev.preventDefault();
+    const btn = this.querySelector('button'); busy(btn, true);
+    const data = Object.fromEntries(new FormData(this).entries());
+    if (photo !== undefined) data.photo = photo;
+    try {
+      if (edit) {
+        data.id = p.id;
+        await call('updatePlayer', data);
+        toast('اتحفظ'); openPlayer(p.id);
+      } else {
+        const r = await call('createPlayer', data);
+        showCredentials(r, true);
+      }
+      if (S.tab === 'players') call('listPlayers').then(l => { S.players = l; if ($('#pList')) drawPlayerList(); });
+    } catch (e) { $('#pErr').innerHTML = `<div class="err">${esc(e.message)}</div>`; busy(btn, false); }
+  };
+}
+
+function showCredentials(r, isNew) {
+  const msg = `أهلاً ${r.name} 👋\nده حسابك في أكاديمية High Quality للكرة الطائرة:\nالـ ID: ${r.id}\nكلمة السر: ${r.password}\nالموقع: ${SITE}`;
+  openModal(`
+    <h2>${isNew ? 'اتضاف اللعيب ✅' : 'كلمة سر جديدة ✅'}</h2>
+    <p class="muted" style="margin-top:0">ابعت البيانات دي للعيب. كلمة السر مش هتظهر تاني.</p>
+    <div class="cred">${esc(r.name)}<br>رقم اللعيب: <b>${esc(r.id)}</b><br>كلمة السر: <b>${esc(r.password)}</b></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn gold grow" id="copyCred">📋 انسخ الرسالة</button>
+      <button class="btn light grow" onclick="openPlayer('${esc(r.id)}')">افتح ملفه والـ QR</button>
+    </div>`);
+  $('#copyCred').onclick = function () {
+    const done = () => toast('اتنسخت، ابعتها على واتساب');
+    if (navigator.clipboard) navigator.clipboard.writeText(msg).then(done, () => fallbackCopy(msg, done));
+    else fallbackCopy(msg, done);
+  };
+}
+function fallbackCopy(text, done) {
+  const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
+  try { document.execCommand('copy'); done(); } catch (e) { prompt('انسخ الرسالة:', text); }
+  t.remove();
+}
+
+async function resetPw() {
+  if (!confirm('هتتعمل كلمة سر جديدة للعيب، والقديمة هتبطل. تكمل؟')) return;
+  try { const r = await call('resetPassword', { id: S.current.id }); showCredentials(r, false); }
+  catch (e) { toast(e.message); }
+}
+function renewSub() {
+  const p = S.current;
+  openModal(`<h2>تجديد اشتراك ${esc(p.name)}</h2>
+    <p class="muted" style="margin-top:0">${p.paid_until ? 'مدفوع حالياً لحد ' + fmtDate(p.paid_until) : 'مفيش اشتراك متسجل'}</p>
+    <div class="row">${[1, 2, 3, 6].map(m => `<button class="btn gold grow" onclick="doRenew(${m}, this)">${m === 1 ? 'شهر' : m === 2 ? 'شهرين' : m + ' شهور'}</button>`).join('')}</div>
+    <div style="height:10px"></div><button class="btn light block" onclick="openPlayer('${esc(p.id)}')">رجوع</button>`);
+}
+async function doRenew(months, btn) {
+  busy(btn, true);
+  try { const r = await call('renewSubscription', { id: S.current.id, months: months }); toast('الاشتراك سارٍ لحد ' + fmtDate(r.paid_until)); openPlayer(S.current.id); }
+  catch (e) { toast(e.message); busy(btn, false); }
+}
+async function toggleActive() {
+  const on = !S.current.active;
+  if (!on && !confirm('إيقاف الحساب: اللعيب مش هيقدر يدخل، والسكان هيقول إنه موقوف. تاريخه هيفضل محفوظ. تكمل؟')) return;
+  try { await call('setActive', { id: S.current.id, active: on }); toast(on ? 'اتفعّل' : 'اتوقف'); openPlayer(S.current.id); if (S.tab === 'players') renderPlayers(); }
+  catch (e) { toast(e.message); }
+}
+
+function shrinkImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(); const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const size = 240, c = document.createElement('canvas'); c.width = c.height = size;
+      const s = Math.min(img.width, img.height);
+      c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      let q = .8, out = c.toDataURL('image/jpeg', q);
+      while (out.length > 40000 && q > .3) { q -= .1; out = c.toDataURL('image/jpeg', q); }
+      resolve(out);
+    };
+    img.onerror = reject; img.src = url;
+  });
+}
+
+function printCard() {
+  const p = S.current;
+  $('#printArea').innerHTML = `
+    <div class="pcard"><div class="pq" id="pqr"></div>
+      <div class="pt"><div class="acad">High Quality</div><div class="sub">أكاديمية الكرة الطائرة</div>
+        <div class="nm">${esc(p.name)}</div><div class="pid">${esc(p.id)}</div>
+        <div class="pos">${esc(p.position || '')}${p.jersey ? ' · #' + esc(p.jersey) : ''}</div></div>
+      <div class="stripe"></div></div>`;
+  qrInto($('#pqr'), qrText(p.id), 256);
+  setTimeout(() => window.print(), 400);
+}
+
+/* ======================= absences ======================= */
+async function renderAbsent(days) {
+  days = days || S.absDays || 7; S.absDays = days;
+  $('#app').innerHTML = `<div class="card muted">جاري التحميل…</div>`;
+  try {
+    const list = await call('absences', { days: days });
+    $('#app').innerHTML = `
+      <div class="card">
+        <h2>تنبيه الغياب</h2>
+        <div class="row"><span>اللي ماجوش من</span>
+          <select style="width:auto" onchange="renderAbsent(Number(this.value))">
+            ${[3, 7, 10, 14, 21, 30].map(d => `<option value="${d}" ${d === days ? 'selected' : ''}>${d} أيام</option>`).join('')}
+          </select><span>أو أكتر</span></div>
+      </div>
+      <div class="card"><div class="list">${list.map(p => {
+        const msg = `السلام عليكم، معاكم أكاديمية High Quality للكرة الطائرة. حبينا نطمن على ${p.name}، بقاله ${p.days} يوم ماجاش التمرين. نتمنى يكون بخير ونشوفه في التمرينة الجاية 🏐`;
+        const phone = p.parent_phone || p.phone;
+        return `<div class="item">
+          <div class="avatar sm" onclick="openPlayer('${esc(p.id)}')">${esc(initials(p.name))}</div>
+          <div class="info" onclick="openPlayer('${esc(p.id)}')"><b>${esc(p.name)}</b>
+            <span class="muted">${p.never ? 'لسه ماحضرش ولا تمرينة' : 'آخر حضور ' + fmtDate(p.last.slice(0, 10))}</span></div>
+          <div class="side"><b style="color:var(--bad);font-size:16px">${p.days}</b> يوم<br>
+            ${phone ? `<a class="btn green sm" target="_blank" href="${waLink(phone, msg)}">واتساب</a>` : ''}</div></div>`;
+      }).join('') || '<div class="muted">مفيش حد غايب الفترة دي 👏</div>'}</div></div>`;
+  } catch (e) { $('#app').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+}
+
+/* ======================= settings ======================= */
+function renderSettings() {
+  $('#app').innerHTML = `
+    <div class="card"><h2>إضافة مدرب / مدير</h2>
+      <form id="adminForm">
+        <label>الاسم</label><input name="name">
+        <label>اسم المستخدم (بالإنجليزي)</label><input name="username" required>
+        <label>كلمة السر (6 حروف على الأقل)</label><input name="password" type="password" minlength="6" required>
+        <div style="height:12px"></div><button class="btn gold">إضافة</button>
+      </form></div>
+    <div class="card"><h2>تغيير كلمة السر بتاعتي</h2>
+      <form id="pwForm">
+        <label>كلمة السر الحالية</label><input name="old" type="password" required>
+        <label>كلمة السر الجديدة</label><input name="password" type="password" minlength="6" required>
+        <div style="height:12px"></div><button class="btn">تغيير</button>
+      </form></div>
+    <div class="card muted">كل البيانات محفوظة في ملف Google Sheets بتاعك (Players / Attendance / Admins). تقدر تفتحه أو تنزله Excel في أي وقت.</div>`;
+  $('#adminForm').onsubmit = async function (ev) {
+    ev.preventDefault(); const btn = this.querySelector('button'); busy(btn, true);
+    try { await call('addAdmin', Object.fromEntries(new FormData(this).entries())); toast('اتضاف'); this.reset(); }
+    catch (e) { toast(e.message); } busy(btn, false);
+  };
+  $('#pwForm').onsubmit = async function (ev) {
+    ev.preventDefault(); const btn = this.querySelector('button'); busy(btn, true);
+    try { const r = await call('changeMyPassword', Object.fromEntries(new FormData(this).entries())); saveSession(r); toast('اتغيرت'); this.reset(); }
+    catch (e) { toast(e.message); } busy(btn, false);
+  };
+}
+
+/* ======================= player self view ======================= */
+async function renderMyProfile() {
+  $('#app').innerHTML = `<div class="card muted">جاري التحميل…</div>`;
+  try {
+    const p = await call('myProfile');
+    $('#app').innerHTML = `
+      <div class="card" style="text-align:center">
+        <h2 style="margin-bottom:4px">اعرض الكود ده للكوتش أول ما توصل 🏐</h2>
+        <div class="qrbox" id="qr"></div>
+        <div style="font-weight:800;font-size:18px;direction:ltr">${esc(p.id)}</div>
+      </div>
+      <div class="card">${playerView(p, false).replace(/<h3 style="margin-top:16px">الـ QR بتاعك<\/h3>\s*<div class="qrbox" id="qr"><\/div>/, '')}</div>`;
+    qrInto($('#qr'), qrText(p.id), 230);
+  } catch (e) { $('#app').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+}
+
+/* ======================= modal ======================= */
+function openModal(html) {
+  $('#modalRoot').innerHTML = `<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">
+    <div class="head"><span></span><button class="x" onclick="closeModal()">×</button></div><div id="modalBody">${html}</div></div></div>`;
+}
+function closeModal() { $('#modalRoot').innerHTML = ''; }
+
+boot();
+</script>
+</body>
+</html>

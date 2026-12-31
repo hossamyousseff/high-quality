@@ -1,0 +1,521 @@
+/**
+ * High Quality Volleyball Academy — attendance website (Google Apps Script backend)
+ * Data lives in the Google Sheet this script is attached to.
+ */
+
+const ACADEMY_NAME = 'High Quality';
+// The public website address (QR codes point here)
+const SITE_URL = 'https://hossamyousseff.github.io/high-quality/';
+const TZ = 'Africa/Cairo';
+const TOKEN_DAYS = 60;
+
+const SHEETS = {
+  Players: ['id', 'password_hash', 'salt', 'name', 'birthdate', 'position', 'jersey', 'height',
+    'phone', 'parent_phone', 'group', 'join_date', 'paid_until', 'photo', 'notes', 'active', 'created_at'],
+  Attendance: ['timestamp', 'date', 'player_id', 'player_name', 'by'],
+  Admins: ['username', 'password_hash', 'salt', 'name', 'created_at']
+};
+
+const PLAYER_FIELDS = ['name', 'birthdate', 'position', 'jersey', 'height', 'phone', 'parent_phone',
+  'group', 'join_date', 'paid_until', 'notes'];
+
+/* ---------------- web entry ---------------- */
+
+/** Run once from the editor (▶ Run → setup) to create the sheets and grant permissions. */
+function setup() {
+  ensureSheets_();
+  secret_();
+}
+
+function doGet() {
+  return json_({ ok: true, data: { academy: ACADEMY_NAME, site: SITE_URL } });
+}
+
+/** The website calls: POST {action, token, payload} as text/plain JSON */
+function doPost(e) {
+  let req = {};
+  try { req = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { req = {}; }
+  return json_(api(req.action, req.token, req.payload));
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Single entry point for every request */
+function api(action, token, payload) {
+  const def = ACTIONS[action];
+  if (!def) return { ok: false, error: 'طلب غير معروف' };
+  let lock = null;
+  try {
+    ensureSheets_();
+    if (def.write) {
+      lock = LockService.getScriptLock();
+      lock.waitLock(20000);
+    }
+    const ctx = def.role ? auth_(token, def.role) : null;
+    const data = def.fn(payload || {}, ctx);
+    return { ok: true, data: data };
+  } catch (e) {
+    return { ok: false, error: (e && e.message) ? e.message : String(e) };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
+}
+
+/* ---------------- actions ---------------- */
+
+const ACTIONS = {
+  info: {
+    fn: function () {
+      return { academy: ACADEMY_NAME, hasAdmin: table_('Admins').rows.length > 0, appUrl: appUrl_() };
+    }
+  },
+
+  setupAdmin: {
+    write: true,
+    fn: function (p) {
+      if (table_('Admins').rows.length > 0) throw new Error('حساب المدير موجود بالفعل');
+      const username = clean_(p.username);
+      if (!username || !p.password || String(p.password).length < 6) throw new Error('اكتب اسم مستخدم وكلمة سر 6 حروف على الأقل');
+      const salt = Utilities.getUuid();
+      const hash = hash_(p.password, salt);
+      append_('Admins', { username: username, password_hash: hash, salt: salt, name: clean_(p.name) || username, created_at: now_() });
+      return session_('admin', username, hash, { username: username, name: clean_(p.name) || username });
+    }
+  },
+
+  login: {
+    fn: function (p) {
+      const login = clean_(p.id);
+      const pw = String(p.password || '');
+      if (!login || !pw) throw new Error('اكتب الـ ID وكلمة السر');
+      const admin = findAdmin_(login);
+      if (admin && hash_(pw, admin.salt) === admin.password_hash) {
+        return session_('admin', admin.username, admin.password_hash, { username: admin.username, name: admin.name });
+      }
+      const player = findPlayer_(table_('Players'), login);
+      if (player && hash_(pw, player.salt) === player.password_hash) {
+        if (player.active === 'no') throw new Error('الحساب موقوف، كلم إدارة الأكاديمية');
+        return session_('player', player.id, player.password_hash, { id: player.id, name: player.name });
+      }
+      throw new Error('الـ ID أو كلمة السر غلط');
+    }
+  },
+
+  me: {
+    role: 'any',
+    fn: function (p, ctx) {
+      return ctx.role === 'admin'
+        ? { role: 'admin', user: { username: ctx.user.username, name: ctx.user.name } }
+        : { role: 'player', user: { id: ctx.user.id, name: ctx.user.name } };
+    }
+  },
+
+  /* ----- player ----- */
+  myProfile: {
+    role: 'player',
+    fn: function (p, ctx) { return playerDetail_(ctx.user.id); }
+  },
+
+  /* ----- admin ----- */
+  listPlayers: {
+    role: 'admin',
+    fn: function () {
+      const stats = attendanceStats_();
+      const today = today_();
+      return table_('Players').rows.map(function (r) {
+        const v = publicPlayer_(r, stats, today);
+        delete v.photo;
+        v.has_photo = !!r.photo;
+        return v;
+      }).sort(function (a, b) { return a.id < b.id ? -1 : 1; });
+    }
+  },
+
+  playerDetail: {
+    role: 'admin',
+    fn: function (p) { return playerDetail_(p.id); }
+  },
+
+  createPlayer: {
+    role: 'admin', write: true,
+    fn: function (p) {
+      const name = clean_(p.name);
+      if (!name) throw new Error('اسم اللعيب مطلوب');
+      const t = table_('Players');
+      const id = nextId_(t.rows);
+      const password = clean_(p.password) || randomPassword_();
+      if (password.length < 4) throw new Error('كلمة السر لازم تبقى 4 حروف على الأقل');
+      const salt = Utilities.getUuid();
+      const row = { id: id, password_hash: hash_(password, salt), salt: salt, active: 'yes', created_at: now_() };
+      PLAYER_FIELDS.forEach(function (f) { row[f] = clean_(p[f]); });
+      if (!row.join_date) row.join_date = today_();
+      row.photo = checkPhoto_(p.photo);
+      append_('Players', row);
+      return { id: id, password: password, name: name };
+    }
+  },
+
+  updatePlayer: {
+    role: 'admin', write: true,
+    fn: function (p) {
+      const t = table_('Players');
+      const row = findPlayer_(t, p.id);
+      if (!row) throw new Error('اللعيب مش موجود');
+      PLAYER_FIELDS.forEach(function (f) { if (p[f] !== undefined) row[f] = clean_(p[f]); });
+      if (!row.name) throw new Error('اسم اللعيب مطلوب');
+      if (p.photo !== undefined) row.photo = checkPhoto_(p.photo);
+      update_(t, row);
+      return { id: row.id };
+    }
+  },
+
+  resetPassword: {
+    role: 'admin', write: true,
+    fn: function (p) {
+      const t = table_('Players');
+      const row = findPlayer_(t, p.id);
+      if (!row) throw new Error('اللعيب مش موجود');
+      const password = clean_(p.password) || randomPassword_();
+      row.salt = Utilities.getUuid();
+      row.password_hash = hash_(password, row.salt);
+      update_(t, row);
+      return { id: row.id, name: row.name, password: password };
+    }
+  },
+
+  setActive: {
+    role: 'admin', write: true,
+    fn: function (p) {
+      const t = table_('Players');
+      const row = findPlayer_(t, p.id);
+      if (!row) throw new Error('اللعيب مش موجود');
+      row.active = p.active ? 'yes' : 'no';
+      update_(t, row);
+      return { id: row.id, active: row.active };
+    }
+  },
+
+  renewSubscription: {
+    role: 'admin', write: true,
+    fn: function (p) {
+      const t = table_('Players');
+      const row = findPlayer_(t, p.id);
+      if (!row) throw new Error('اللعيب مش موجود');
+      const months = Math.max(1, Math.min(12, Number(p.months) || 1));
+      const today = today_();
+      const base = row.paid_until && row.paid_until > today ? row.paid_until : today;
+      row.paid_until = addMonths_(base, months);
+      update_(t, row);
+      return { id: row.id, paid_until: row.paid_until };
+    }
+  },
+
+  checkin: {
+    role: 'admin', write: true,
+    fn: function (p, ctx) {
+      const id = extractId_(p.id);
+      const row = findPlayer_(table_('Players'), id);
+      if (!row) throw new Error('الكود ده مش مسجل لأي لعيب: ' + id);
+      const today = today_();
+      const att = table_('Attendance').rows.filter(function (a) { return a.player_id === row.id; });
+      const already = att.some(function (a) { return a.date === today; });
+      const previous = att.filter(function (a) { return a.date !== today; })
+        .map(function (a) { return a.timestamp; }).sort();
+      let status = 'ok';
+      if (row.active === 'no') status = 'inactive';
+      else if (already) status = 'duplicate';
+      else {
+        append_('Attendance', { timestamp: now_(), date: today, player_id: row.id, player_name: row.name, by: ctx.user.username });
+      }
+      const count = att.length + (status === 'ok' ? 1 : 0);
+      const v = publicPlayer_(row, null, today);
+      v.count = count;
+      v.last_before = previous.length ? previous[previous.length - 1] : '';
+      v.month_count = att.filter(function (a) { return a.date.slice(0, 7) === today.slice(0, 7); }).length + (status === 'ok' ? 1 : 0);
+      return { status: status, player: v, time: Utilities.formatDate(new Date(), TZ, 'HH:mm') };
+    }
+  },
+
+  todayReport: {
+    role: 'admin',
+    fn: function (p) {
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : today_();
+      const att = table_('Attendance').rows.filter(function (a) { return a.date === date; });
+      const seen = {};
+      const present = [];
+      att.forEach(function (a) {
+        if (seen[a.player_id]) return;
+        seen[a.player_id] = true;
+        present.push({ id: a.player_id, name: a.player_name, time: a.timestamp.slice(11, 16) });
+      });
+      const absent = table_('Players').rows
+        .filter(function (r) { return r.active !== 'no' && !seen[r.id]; })
+        .map(function (r) { return { id: r.id, name: r.name, position: r.position, group: r.group }; });
+      return { date: date, present: present, absent: absent };
+    }
+  },
+
+  absences: {
+    role: 'admin',
+    fn: function (p) {
+      const days = Math.max(1, Number(p.days) || 7);
+      const today = today_();
+      const stats = attendanceStats_();
+      const list = [];
+      table_('Players').rows.forEach(function (r) {
+        if (r.active === 'no') return;
+        const s = stats[r.id];
+        const ref = s ? s.last.slice(0, 10) : (r.join_date || r.created_at.slice(0, 10));
+        const gap = daysBetween_(ref, today);
+        if (gap >= days) {
+          list.push({ id: r.id, name: r.name, position: r.position, parent_phone: r.parent_phone, phone: r.phone,
+            last: s ? s.last : '', days: gap, never: !s });
+        }
+      });
+      return list.sort(function (a, b) { return b.days - a.days; });
+    }
+  },
+
+  addAdmin: {
+    role: 'admin', write: true,
+    fn: function (p) {
+      const username = clean_(p.username);
+      if (!username || !p.password || String(p.password).length < 6) throw new Error('اكتب اسم مستخدم وكلمة سر 6 حروف على الأقل');
+      if (findAdmin_(username)) throw new Error('اسم المستخدم ده موجود');
+      if (/^HQ-\d+$/i.test(username)) throw new Error('اسم المستخدم ماينفعش يبدأ بـ HQ-');
+      const salt = Utilities.getUuid();
+      append_('Admins', { username: username, password_hash: hash_(p.password, salt), salt: salt, name: clean_(p.name) || username, created_at: now_() });
+      return { username: username };
+    }
+  },
+
+  changeMyPassword: {
+    role: 'admin', write: true,
+    fn: function (p, ctx) {
+      if (hash_(String(p.old || ''), ctx.user.salt) !== ctx.user.password_hash) throw new Error('كلمة السر الحالية غلط');
+      if (!p.password || String(p.password).length < 6) throw new Error('كلمة السر الجديدة 6 حروف على الأقل');
+      const t = table_('Admins');
+      const row = t.rows.filter(function (r) { return r.username === ctx.user.username; })[0];
+      row.salt = Utilities.getUuid();
+      row.password_hash = hash_(p.password, row.salt);
+      update_(t, row);
+      return session_('admin', row.username, row.password_hash, { username: row.username, name: row.name });
+    }
+  }
+};
+
+/* ---------------- domain helpers ---------------- */
+
+function playerDetail_(id) {
+  const row = findPlayer_(table_('Players'), id);
+  if (!row) throw new Error('اللعيب مش موجود');
+  const today = today_();
+  const att = table_('Attendance').rows.filter(function (a) { return a.player_id === row.id; })
+    .map(function (a) { return a.timestamp; }).sort().reverse();
+  const v = publicPlayer_(row, null, today);
+  v.attendance = att;
+  v.count = att.length;
+  v.month_count = att.filter(function (t) { return t.slice(0, 7) === today.slice(0, 7); }).length;
+  v.last = att[0] || '';
+  v.qr = appUrl_() + '?p=' + encodeURIComponent(row.id);
+  return v;
+}
+
+function publicPlayer_(r, stats, today) {
+  const v = {};
+  ['id'].concat(PLAYER_FIELDS).concat(['photo', 'active']).forEach(function (f) { v[f] = r[f] || ''; });
+  v.active = r.active !== 'no';
+  v.sub_status = !r.paid_until ? 'none' : (r.paid_until >= today ? 'paid' : 'expired');
+  if (stats) {
+    const s = stats[r.id];
+    v.count = s ? s.count : 0;
+    v.last = s ? s.last : '';
+  }
+  return v;
+}
+
+function attendanceStats_() {
+  const stats = {};
+  table_('Attendance').rows.forEach(function (a) {
+    const s = stats[a.player_id] || (stats[a.player_id] = { count: 0, last: '' });
+    s.count++;
+    if (a.timestamp > s.last) s.last = a.timestamp;
+  });
+  return stats;
+}
+
+function nextId_(rows) {
+  let max = 0;
+  rows.forEach(function (r) {
+    const m = /^HQ-(\d+)$/.exec(r.id);
+    if (m) max = Math.max(max, Number(m[1]));
+  });
+  return 'HQ-' + ('000' + (max + 1)).slice(-4);
+}
+
+function extractId_(raw) {
+  let s = String(raw || '').trim();
+  const m = /[?&]p=([^&#]+)/.exec(s);
+  if (m) s = decodeURIComponent(m[1]);
+  s = s.toUpperCase().replace(/\s+/g, '');
+  if (/^\d+$/.test(s)) s = 'HQ-' + ('000' + s).slice(-4);
+  return s;
+}
+
+function findPlayer_(t, id) {
+  const key = extractId_(id);
+  return t.rows.filter(function (r) { return r.id === key; })[0] || null;
+}
+
+function findAdmin_(username) {
+  const u = String(username || '').toLowerCase();
+  return table_('Admins').rows.filter(function (r) { return r.username.toLowerCase() === u; })[0] || null;
+}
+
+function checkPhoto_(photo) {
+  if (!photo) return '';
+  photo = String(photo);
+  if (!/^data:image\/(jpeg|png|webp);base64,/.test(photo)) throw new Error('صيغة الصورة مش مدعومة');
+  if (photo.length > 45000) throw new Error('الصورة كبيرة، جرب صورة تانية');
+  return photo;
+}
+
+function randomPassword_() {
+  let s = '';
+  for (let i = 0; i < 6; i++) s += Math.floor(Math.random() * 10);
+  return s;
+}
+
+/* ---------------- auth ---------------- */
+
+function hash_(password, salt) {
+  let h = salt + ':' + password;
+  for (let i = 0; i < 200; i++) {
+    h = hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h, Utilities.Charset.UTF_8));
+  }
+  return h;
+}
+
+function hex_(bytes) {
+  return bytes.map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
+}
+
+function secret_() {
+  const props = PropertiesService.getScriptProperties();
+  let s = props.getProperty('TOKEN_SECRET');
+  if (!s) {
+    s = Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty('TOKEN_SECRET', s);
+  }
+  return s;
+}
+
+function sign_(s) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(s, secret_()));
+}
+
+function session_(role, id, hash, user) {
+  const payload = JSON.stringify({ r: role, u: id, v: hash.slice(0, 12), e: Date.now() + TOKEN_DAYS * 864e5 });
+  const b = Utilities.base64EncodeWebSafe(payload, Utilities.Charset.UTF_8);
+  return { token: b + '.' + sign_(b), role: role, user: user };
+}
+
+function auth_(token, role) {
+  const fail = new Error('AUTH: سجل دخول تاني');
+  const parts = String(token || '').split('.');
+  if (parts.length !== 2 || sign_(parts[0]) !== parts[1]) throw fail;
+  let p;
+  try {
+    p = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0], Utilities.Charset.UTF_8)).getDataAsString('UTF-8'));
+  } catch (e) { throw fail; }
+  if (!p || p.e < Date.now()) throw fail;
+  if (role !== 'any' && p.r !== role) throw new Error('مش مسموح لك بالصفحة دي');
+  let user = null;
+  if (p.r === 'admin') user = findAdmin_(p.u);
+  else if (p.r === 'player') {
+    user = findPlayer_(table_('Players'), p.u);
+    if (user && user.active === 'no') throw new Error('AUTH: الحساب موقوف');
+  }
+  if (!user || user.password_hash.slice(0, 12) !== p.v) throw fail;
+  return { role: p.r, user: user };
+}
+
+/* ---------------- sheet helpers ---------------- */
+
+let SHEETS_READY_ = false;
+function ensureSheets_() {
+  if (SHEETS_READY_) return;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(SHEETS).forEach(function (name) {
+    let sh = ss.getSheetByName(name);
+    if (!sh) sh = ss.insertSheet(name);
+    if (sh.getLastRow() === 0) {
+      const headers = SHEETS[name];
+      sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#0b1d3a').setFontColor('#ffffff');
+      sh.setFrozenRows(1);
+    }
+  });
+  SHEETS_READY_ = true;
+}
+
+const TABLE_CACHE_ = {};
+function table_(name) {
+  if (TABLE_CACHE_[name]) return TABLE_CACHE_[name];
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  const headers = SHEETS[name];
+  const values = sh.getDataRange().getValues();
+  const rows = [];
+  for (let i = 1; i < values.length; i++) {
+    const o = { _row: i + 1 };
+    let empty = true;
+    headers.forEach(function (h, c) {
+      o[h] = cell_(values[i][c]);
+      if (o[h] !== '') empty = false;
+    });
+    if (!empty) rows.push(o);
+  }
+  TABLE_CACHE_[name] = { sh: sh, headers: headers, rows: rows };
+  return TABLE_CACHE_[name];
+}
+
+function cell_(v) {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+  return String(v);
+}
+
+/** Leading apostrophe keeps Sheets from turning phones/dates/numbers into other types. */
+function out_(v) {
+  v = (v === null || v === undefined) ? '' : String(v);
+  return v === '' ? '' : "'" + v;
+}
+
+function append_(name, obj) {
+  const t = table_(name);
+  t.sh.appendRow(t.headers.map(function (h) { return out_(obj[h]); }));
+  delete TABLE_CACHE_[name];
+}
+
+function update_(t, row) {
+  t.sh.getRange(row._row, 1, 1, t.headers.length).setValues([t.headers.map(function (h) { return out_(row[h]); })]);
+}
+
+/* ---------------- small utils ---------------- */
+
+function clean_(v) { return (v === null || v === undefined) ? '' : String(v).trim().slice(0, 300); }
+function today_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
+function now_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); }
+function appUrl_() { return SITE_URL; }
+
+function addMonths_(ymd, months) {
+  const p = ymd.split('-').map(Number);
+  const d = new Date(Date.UTC(p[0], p[1] - 1 + months, p[2]));
+  return d.toISOString().slice(0, 10);
+}
+
+function daysBetween_(a, b) {
+  const pa = a.split('-').map(Number), pb = b.split('-').map(Number);
+  return Math.round((Date.UTC(pb[0], pb[1] - 1, pb[2]) - Date.UTC(pa[0], pa[1] - 1, pa[2])) / 864e5);
+}
