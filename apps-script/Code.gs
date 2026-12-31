@@ -5,7 +5,7 @@
 
 const ACADEMY_NAME = 'High Quality';
 // The public website address (QR codes point here)
-const SITE_URL = 'https://hossamyousseff.github.io/high-quality/';
+const SITE_URL = 'https://highquality-volleyball.vercel.app/';
 const TZ = 'Africa/Cairo';
 const TOKEN_DAYS = 60;
 

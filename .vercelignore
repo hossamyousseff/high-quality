@@ -1,0 +1,6 @@
+dev
+docs
+apps-script
+*.txt
+*.md
+.git

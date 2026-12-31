@@ -1,1 +1,4 @@
 dev/mock-db.json
+
+.vercel
+.env*
