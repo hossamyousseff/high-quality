@@ -77,6 +77,12 @@
   @media print{.langsw{display:none}}
   a.btn{text-decoration:none}
   .prices{display:grid;gap:8px}
+  .methods{display:grid;gap:10px}
+  .methods .btn{font-size:19px;padding:14px}
+  .methsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .methsum div{background:var(--brandbg);border-radius:12px;padding:8px;text-align:center}
+  .methsum span{display:block;font-size:13px;color:var(--muted)}
+  .methsum b{font-size:17px;color:var(--brand2)}
   .price{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:12px;background:var(--brandbg)}
   .price b{color:var(--brand2);font-size:17px}
   .reqrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eee;flex-wrap:wrap}
@@ -241,7 +247,7 @@ function subChip(p) {
 function pkgButtons(p, handler) {
   if ((S.info.packages || []).some(k => !k.key)) return '<div class="err">⚠️ كود السيرفر (Apps Script) قديم ومش هيقبل الدفع. الزق الكود الجديد في Code.gs واعمل Deploy ← New version.</div>';
   const list = (S.info.packages || []).filter(k => !p.branch || !k.branches || k.branches.includes(p.branch));
-  const btn = (k, text) => `<button class="btn gold grow" onclick="${handler}('${esc(p.id)}','${esc(k.key || k.sessions)}',this)">${esc(text)}<br><small style="opacity:.85">${k.price} ج</small></button>`;
+  const btn = (k, text) => `<button class="btn gold grow" onclick="pickMethod('${esc(p.id)}','${esc(k.key || k.sessions)}','${handler}')">${esc(text)}<br><small style="opacity:.85">${k.price} ج</small></button>`;
   const prog = list.filter(k => String(k.key || '').startsWith('p'));
   const volley = list.filter(k => !prog.includes(k));
   let html = '';
@@ -487,11 +493,11 @@ async function doCheckin(code) {
   }
 }
 
-function payBanner(p, paidNow, chargeAt) {
+function payBanner(p, paidNow, chargeAt, method) {
   if (paidNow) {
     const left = chargeAt ? p.balance - 1 : p.balance; // balance once today's session is taken
     return `<div class="result ok" style="display:block;text-align:center;padding:14px">
-      <div style="font-size:24px;font-weight:800;color:var(--ok)">💰 دافع</div>
+      <div style="font-size:24px;font-weight:800;color:var(--ok)">💰 دافع${method ? ' <span style="font-size:16px">(' + methodLabel(method) + ')</span>' : ''}</div>
       <div>${left > 0 ? `هيفضله <b>${left}</b> ${left === 1 ? 'تمرينة' : 'تمرينات'} في الرصيد` : 'دي آخر تمرينة في رصيده ⚠️ المرة الجاية لازم يدفع'}</div>
       ${chargeAt ? `<div class="muted" style="margin-top:4px">⏳ الحصة هتتخصم من رصيده الساعة ${esc(chargeAt)}</div>` : ''}</div>`;
   }
@@ -501,13 +507,22 @@ function payBanner(p, paidNow, chargeAt) {
     <div style="margin-top:10px">${pkgButtons(p, 'scanPay')}</div></div>`;
 }
 
-async function scanPay(id, key, btn) {
+const METHODS = [['cash', '💵', 'كاش'], ['instapay', '📱', 'انستا باي'], ['wallet', '👛', 'محفظة']];
+function methodLabel(m) { const x = METHODS.find(x => x[0] === m); return x ? x[1] + ' ' + x[2] : ''; }
+function pickMethod(id, key, handler) {
+  const k = (S.info.packages || []).find(x => String(x.key) === String(key)) || {};
+  openModal(`<h2>دفع إزاي؟</h2>
+    <p class="muted" style="margin-top:0">${esc(k.label || '')} · <b>${k.price || ''} ج</b></p>
+    <div class="methods">${METHODS.map(m => `<button class="btn light block" onclick="${handler}('${esc(id)}','${esc(key)}','${m[0]}',this)"><span style="font-size:26px">${m[1]}</span> ${m[2]}</button>`).join('')}</div>
+    <div style="height:10px"></div><button class="btn light block" onclick="${handler === 'doRenew' ? "renewSub()" : 'closeModal()'}">رجوع</button>`);
+}
+async function scanPay(id, key, method, btn) {
   busy(btn, true);
   try {
-    const r = await call('addPackage', { id: id, key: key });
-    beep(true);
-    $('#payBox').innerHTML = payBanner({ id: id, balance: r.balance }, r.paid_now, r.charge_at);
-    toast(`اتسجل ${r.label} (${r.amount} ج) ✅`);
+    const r = await call('addPackage', { id: id, key: key, method: method });
+    closeModal(); beep(true);
+    $('#payBox').innerHTML = payBanner({ id: id, balance: r.balance }, r.paid_now, r.charge_at, method);
+    toast(`اتسجل ${r.label} (${r.amount} ج) · ${methodLabel(method)} ✅`);
   } catch (e) { toast(e.message); busy(btn, false); }
 }
 
@@ -563,7 +578,8 @@ async function renderAccounts(date) {
     const r = await call('accountsReport', { date: date || '', branch: S.branch });
     const paid = r.attended.filter(x => x.paid), unpaid = r.attended.filter(x => !x.paid);
     const pending = paid.filter(x => !x.charged);
-    const money = list => list.map(x => `${esc(x.label)} <b>${x.amount} ج</b>`).join(' + ');
+    const money = list => list.map(x => `${esc(x.label)} <b>${x.amount} ج</b>${x.method ? ' · ' + methodLabel(x.method) : ''}`).join(' + ');
+    const bm = r.by_method || {};
     const row = x => `
       <div class="item">
         <div class="avatar sm" onclick="openPlayer('${esc(x.id)}')">${esc(initials(x.name))}</div>
@@ -584,6 +600,7 @@ async function renderAccounts(date) {
           <div class="stat"><b style="color:var(--ok)">${paid.length}</b><span>حضروا ودفعوا</span></div>
           <div class="stat"><b style="color:var(--bad)">${unpaid.length}</b><span>حضروا ومادفعوش</span></div>
         </div>
+        ${r.payments ? `<div class="methsum">${METHODS.map(m => `<div><span>${m[1]} ${m[2]}</span><b>${bm[m[0]] || 0} ج</b></div>`).join('')}${bm.unknown ? `<div><span>❔ مش متحدد</span><b>${bm.unknown} ج</b></div>` : ''}</div>` : ''}
         ${pending.length ? `<button class="btn gold block" style="margin-top:12px" onclick="chargeDay('${r.date}', this)">➖ اخصم حصص الكل (${pending.length})</button>` : (paid.length ? '<div class="muted" style="margin-top:10px">✔ كل الحصص اتخصمت</div>' : '')}
       </div>
       <div class="card"><h3>💰 حضروا ودفعوا (${paid.length})</h3><div class="list">${paid.map(row).join('') || '<div class="muted">مفيش</div>'}</div></div>
@@ -701,7 +718,7 @@ function playerView(p, admin) {
       <button class="btn light sm" onclick="resetPw()">🔑 كلمة سر جديدة</button>
       <button class="btn red sm" onclick="toggleActive()">${p.active ? '⛔ إيقاف الحساب' : '✅ تفعيل الحساب'}</button>
     </div>` : ''}
-    ${p.payments && p.payments.length ? `<h3 style="margin-top:16px">المدفوعات</h3><div class="dates">${p.payments.map(x => `<span style="background:var(--okbg);color:var(--ok)">💳 ${esc(x.label)} · ${x.amount} ج · ${fmtDate(x.t.slice(0, 10))}</span>`).join('')}</div>` : ''}
+    ${p.payments && p.payments.length ? `<h3 style="margin-top:16px">المدفوعات</h3><div class="dates">${p.payments.map(x => `<span style="background:var(--okbg);color:var(--ok)">💳 ${esc(x.label)} · ${x.amount} ج${x.method ? ' · ' + methodLabel(x.method) : ''} · ${fmtDate(x.t.slice(0, 10))}</span>`).join('')}</div>` : ''}
     ${admin && S.user.accounts && p.pending && p.pending.length ? `<div class="result duplicate" style="margin-top:12px;display:block">⏳ فيه ${p.pending.length} حصة محجوزة هتتخصم من رصيده الساعة ${esc(p.pending[0])}
       <div style="height:8px"></div><button class="btn light block" onclick="chargeNow(this)">➖ اخصمها دلوقتي</button></div>` : ''}
     <h3 style="margin-top:16px">تواريخ الحضور (${p.attendance.length})
@@ -797,9 +814,9 @@ function renewSub() {
     <div>${pkgButtons(p, 'doRenew')}</div>
     <div style="height:10px"></div><button class="btn light block" onclick="openPlayer('${esc(p.id)}')">رجوع</button>`);
 }
-async function doRenew(id, key, btn) {
+async function doRenew(id, key, method, btn) {
   busy(btn, true);
-  try { const r = await call('addPackage', { id: id, key: key }); toast(`اتسجل ${r.label} (${r.amount} ج) — الرصيد ${r.balance}`); openPlayer(id); }
+  try { const r = await call('addPackage', { id: id, key: key, method: method }); toast(`اتسجل ${r.label} (${r.amount} ج) · ${methodLabel(method)} — الرصيد ${r.balance}`); openPlayer(id); }
   catch (e) { toast(e.message); busy(btn, false); }
 }
 

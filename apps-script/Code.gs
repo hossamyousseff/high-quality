@@ -13,7 +13,7 @@ const SHEETS = {
   Players: ['id', 'password_hash', 'salt', 'name', 'birthdate', 'position', 'jersey', 'height',
     'phone', 'parent_phone', 'group', 'join_date', 'paid_until', 'photo', 'notes', 'active', 'created_at', 'status', 'branch', 'balance'],
   Attendance: ['timestamp', 'date', 'player_id', 'player_name', 'by', 'paid', 'charged'],
-  Payments: ['timestamp', 'date', 'player_id', 'player_name', 'branch', 'package', 'sessions', 'amount', 'by'],
+  Payments: ['timestamp', 'date', 'player_id', 'player_name', 'branch', 'package', 'sessions', 'amount', 'by', 'method'],
   Admins: ['username', 'password_hash', 'salt', 'name', 'created_at', 'phone', 'status', 'accounts']
 };
 
@@ -29,6 +29,9 @@ const PACKAGES = [
 ];
 
 /** Packages a player can buy: those of their branch (all of them if no branch is set). */
+// how a package was paid
+const PAY_METHODS = { cash: 'كاش', instapay: 'انستا باي', wallet: 'محفظة' };
+
 function packagesFor_(branch) {
   return PACKAGES.filter(function (k) { return !branch || k.branches.indexOf(branch) >= 0; });
 }
@@ -347,8 +350,9 @@ const ACTIONS = {
       if (!row) throw new Error('اللعيب مش موجود');
       const pkg = packagesFor_(row.branch).filter(function (k) { return k.key === p.key; })[0];
       if (!pkg) throw new Error('الباقة دي مش موجودة في فرع اللعيب');
+      if (!PAY_METHODS[p.method]) throw new Error('اختار طريقة الدفع: كاش أو انستا باي أو محفظة');
       append_('Payments', { timestamp: now_(), date: today_(), player_id: row.id, player_name: row.name, branch: row.branch,
-        package: pkg.label, sessions: pkg.sessions, amount: pkg.price, by: ctx.user.username });
+        package: pkg.label, sessions: pkg.sessions, amount: pkg.price, by: ctx.user.username, method: p.method });
       row.balance = String(balance_(row) + pkg.sessions);
       update_(t, row);
       // sessions he already attended without paying get covered first (oldest first);
@@ -440,7 +444,7 @@ const ACTIONS = {
       const pays = table_('Payments').rows.filter(function (x) { return x.date === date && inBranch(x.player_id); });
       const paidBy = {};
       pays.forEach(function (x) {
-        (paidBy[x.player_id] = paidBy[x.player_id] || []).push({ label: x.package, amount: Number(x.amount) || 0, time: x.timestamp.slice(11, 16), by: x.by });
+        (paidBy[x.player_id] = paidBy[x.player_id] || []).push({ label: x.package, amount: Number(x.amount) || 0, time: x.timestamp.slice(11, 16), by: x.by, method: x.method || '' });
       });
       const seen = {};
       const rows = [];
@@ -458,7 +462,9 @@ const ACTIONS = {
         return { id: id, name: r.name || id, branch: r.branch || '', balance: balance_(r), payments: paidBy[id] };
       });
       const income = pays.reduce(function (s, x) { return s + (Number(x.amount) || 0); }, 0);
-      return { date: date, attended: rows, paid_only: others, income: income, payments: pays.length };
+      const byMethod = {};
+      pays.forEach(function (x) { const m = x.method || 'unknown'; byMethod[m] = (byMethod[m] || 0) + (Number(x.amount) || 0); });
+      return { date: date, attended: rows, paid_only: others, income: income, payments: pays.length, by_method: byMethod };
     }
   },
 
@@ -583,7 +589,7 @@ function playerDetail_(id) {
   v.last = att.length ? att[0].t : '';
   v.qr = appUrl_() + '?p=' + encodeURIComponent(row.id);
   v.payments = table_('Payments').rows.filter(function (x) { return x.player_id === row.id; })
-    .map(function (x) { return { t: x.timestamp, label: x.package, amount: Number(x.amount) || 0 }; })
+    .map(function (x) { return { t: x.timestamp, label: x.package, amount: Number(x.amount) || 0, method: x.method || '' }; })
     .sort(function (a, b) { return a.t < b.t ? 1 : -1; });
   return v;
 }
