@@ -6,6 +6,7 @@
 (function () {
   const EN = {
     // ---- server messages ----
+    '⚠️ كود السيرفر (Apps Script) قديم ومش هيقبل الدفع. الزق الكود الجديد في Code.gs واعمل Deploy ← New version.': '⚠️ The server code (Apps Script) is outdated and won\'t accept payments. Paste the new code into Code.gs and Deploy → New version.',
     'طلبك لسه مستني موافقة مدير الأكاديمية ⏳': 'Your request is still waiting for the academy manager\'s approval ⏳',
     'طلب الحساب ده اترفض. كلم إدارة الأكاديمية': 'This account request was declined. Please contact the academy.',
     'الحساب موقوف، كلم إدارة الأكاديمية': 'This account is suspended. Please contact the academy.',

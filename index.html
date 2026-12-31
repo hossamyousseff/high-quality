@@ -233,6 +233,7 @@ function subChip(p) {
   return `<span class="chip bad">مفيش رصيد</span>`;
 }
 function pkgButtons(p, handler) {
+  if ((S.info.packages || []).some(k => !k.key)) return '<div class="err">⚠️ كود السيرفر (Apps Script) قديم ومش هيقبل الدفع. الزق الكود الجديد في Code.gs واعمل Deploy ← New version.</div>';
   const list = (S.info.packages || []).filter(k => !p.branch || !k.branches || k.branches.includes(p.branch));
   const btn = (k, text) => `<button class="btn gold grow" onclick="${handler}('${esc(p.id)}','${esc(k.key || k.sessions)}',this)">${esc(text)}<br><small style="opacity:.85">${k.price} ج</small></button>`;
   const prog = list.filter(k => String(k.key || '').startsWith('p'));
