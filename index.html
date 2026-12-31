@@ -516,7 +516,7 @@ async function renderPlayers() {
         <div class="row"><h2 class="grow" style="margin:0">اللعيبة (${S.players.length})</h2>
           <button class="btn gold" onclick="playerForm()">+ لعيب جديد</button></div>
         ${S.players.some(p => p.status === 'new') ? `<div class="result duplicate" style="margin-top:12px;padding:10px 12px;display:block">
-          🆕 <b>${S.players.filter(p => p.status === 'new').length}</b> لعيب جديد سجلوا من الفورم. افتح كل واحد ودوس "ابعتله بياناته".</div>` : ''}
+          🆕 <b>${S.players.filter(p => p.status === 'new').length}</b> لعيب جديد لسه ماوصلتلهمش بياناتهم. افتح كل واحد ودوس "ابعتله الـ ID وكلمة السر".</div>` : ''}
         <input id="pSearch" placeholder="ابحث بالاسم أو الـ ID أو المركز" style="margin-top:12px">
         <div class="list" id="pList" style="margin-top:6px"></div>
       </div>`;
@@ -573,7 +573,7 @@ function playerView(p, admin) {
     <h3 style="margin-top:16px">الـ QR بتاعك</h3>
     <div class="qrbox" id="qr"></div>
     ${admin && p.status === 'new' ? `
-    <div class="result duplicate" style="margin-top:12px;display:block">🆕 اللعيب ده سجل من الفورم ولسه ماوصلتلوش بياناته.
+    <div class="result duplicate" style="margin-top:12px;display:block">🆕 لعيب جديد، لسه ماوصلتلوش بياناته.
       <div style="height:8px"></div><button class="btn gold block" onclick="resetPw(true)">📲 ابعتله الـ ID وكلمة السر</button></div>` : ''}
     ${admin ? `
     <div class="row" style="margin-top:12px">
