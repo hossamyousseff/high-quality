@@ -215,9 +215,11 @@ function dayName(ts) {
   return ['الأحد', 'الإتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'][new Date(Date.UTC(d[0], d[1] - 1, d[2])).getUTCDay()];
 }
 function subChip(p) {
-  if (p.sub_status === 'paid') return `<span class="chip ok">الاشتراك سارٍ لحد ${fmtDate(p.paid_until)}</span>`;
-  if (p.sub_status === 'expired') return `<span class="chip bad">الاشتراك خلص ${fmtDate(p.paid_until)}</span>`;
-  return `<span class="chip warn">مفيش اشتراك متسجل</span>`;
+  if (p.balance > 0) return `<span class="chip ok">💰 رصيد ${p.balance} ${p.balance === 1 ? 'تمرينة' : 'تمرينات'}</span>`;
+  return `<span class="chip bad">مفيش رصيد</span>`;
+}
+function pkgButtons(id, handler) {
+  return (S.info.packages || []).map(k => `<button class="btn gold grow" onclick="${handler}('${esc(id)}',${k.sessions},this)">${esc(k.label)}<br><small style="opacity:.85">${k.price} ج</small></button>`).join('');
 }
 function toast(msg) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
@@ -427,7 +429,7 @@ async function doCheckin(code) {
         </div>
         <div style="text-align:center"><div class="bignum">${p.count}</div><div class="muted">تمرينة</div></div>
       </div>
-      <div id="payBox" style="margin-top:10px">${payBanner(p)}</div>
+      <div id="payBox" style="margin-top:10px">${r.status === 'inactive' ? '' : payBanner(p, r.paid_now)}</div>
       <div class="card" style="margin-top:10px">
         <dl class="kv">
           <dt>وقت الحضور</dt><dd>${esc(r.time)}</dd>
@@ -451,29 +453,25 @@ async function doCheckin(code) {
   }
 }
 
-function payBanner(p) {
-  if (p.sub_status === 'paid') {
+function payBanner(p, paidNow) {
+  if (paidNow) {
     return `<div class="result ok" style="display:block;text-align:center;padding:14px">
       <div style="font-size:24px;font-weight:800;color:var(--ok)">💰 دافع</div>
-      <div>الاشتراك مدفوع لحد ${fmtDate(p.paid_until)}</div></div>`;
+      <div>${p.balance > 0 ? `فاضله <b>${p.balance}</b> ${p.balance === 1 ? 'تمرينة' : 'تمرينات'} في الرصيد` : 'دي آخر تمرينة في رصيده ⚠️ المرة الجاية لازم يدفع'}</div></div>`;
   }
   return `<div class="result error" style="display:block;text-align:center;padding:14px">
     <div style="font-size:24px;font-weight:800;color:var(--bad)">❌ مادفعش</div>
-    <div>${p.sub_status === 'expired' ? 'الاشتراك خلص يوم ' + fmtDate(p.paid_until) : 'مفيش اشتراك متسجل'}</div>
-    <div class="row" style="margin-top:10px">
-      <button class="btn gold grow" onclick="scanPay('${esc(p.id)}',1,this)">دفع شهر</button>
-      <button class="btn gold grow" onclick="scanPay('${esc(p.id)}',2,this)">شهرين</button>
-      <button class="btn gold grow" onclick="scanPay('${esc(p.id)}',3,this)">3 شهور</button>
-    </div></div>`;
+    <div>مفيش رصيد تمرينات. اختار الباقة اللي دفعها:</div>
+    <div class="row" style="margin-top:10px">${pkgButtons(p.id, 'scanPay')}</div></div>`;
 }
 
-async function scanPay(id, months, btn) {
+async function scanPay(id, sessions, btn) {
   busy(btn, true);
   try {
-    const r = await call('renewSubscription', { id: id, months: months });
+    const r = await call('addPackage', { id: id, sessions: sessions });
     beep(true);
-    $('#payBox').innerHTML = payBanner({ id: id, sub_status: r.sub_status, paid_until: r.paid_until });
-    toast('اتسجل الدفع ✅');
+    $('#payBox').innerHTML = payBanner({ id: id, balance: r.balance }, r.paid_now);
+    toast(`اتسجل ${r.label} (${r.amount} ج) ✅`);
   } catch (e) { toast(e.message); busy(btn, false); }
 }
 
@@ -516,7 +514,7 @@ async function renderToday(date) {
         <div class="stats" style="margin-top:12px">
           <div class="stat"><b style="color:var(--ok)">${r.present.length}</b><span>حضروا</span></div>
           <div class="stat"><b style="color:var(--bad)">${r.absent.length}</b><span>غابوا</span></div>
-          <div class="stat"><b>${r.present.length + r.absent.length}</b><span>إجمالي</span></div>
+          <div class="stat"><b style="color:var(--brand)">${r.income || 0}<small style="font-size:12px"> ج</small></b><span>اتحصّل (${r.payments || 0} دفعة)</span></div>
         </div>
       </div>
       <div class="card"><h3>✅ حضروا</h3><div class="list">${r.present.map(p => `
@@ -557,7 +555,7 @@ function drawPlayerList() {
       <div class="avatar sm">${esc(initials(p.name))}</div>
       <div class="info"><b>${esc(p.name)}${p.status === 'new' ? ' <span class="chip warn">🆕 جديد</span>' : ''}${p.active ? '' : ' <span class="chip bad">موقوف</span>'}</b>
         <span class="muted">${esc(p.id)} · ${esc(p.position || '—')}${!S.branch && p.branch ? ' · 📍 ' + esc(p.branch) : ''}</span></div>
-      <div class="side"><b style="color:var(--ink);font-size:16px">${p.count}</b> تمرينة<br>${p.sub_status === 'expired' ? '<span style="color:var(--bad)">الاشتراك خلص</span>' : (p.last ? fmtDate(p.last.slice(0, 10)) : 'لسه ماجاش')}</div>
+      <div class="side"><b style="color:var(--ink);font-size:16px">${p.count}</b> تمرينة<br>${p.balance > 0 ? '<span style="color:var(--ok)">رصيد ' + p.balance + '</span>' : '<span style="color:var(--bad)">مفيش رصيد</span>'}</div>
     </div>`).join('') || `<div class="muted" style="padding:10px 0">${S.players.length ? 'مفيش نتايج' : 'لسه مفيش لعيبة. دوس "لعيب جديد".'}</div>`;
 }
 
@@ -592,7 +590,7 @@ function playerView(p, admin) {
       <dt>الطول</dt><dd>${p.height ? esc(p.height) + ' سم' : '—'}</dd>
       <dt>تليفونه</dt><dd dir="ltr" style="text-align:right">${esc(p.phone || '—')}</dd>
       <dt>ولي الأمر</dt><dd dir="ltr" style="text-align:right">${esc(p.parent_phone || '—')}</dd>
-      <dt>تاريخ الاشتراك</dt><dd>${p.join_date ? fmtDate(p.join_date) : '—'}</dd>
+      <dt>انضم للأكاديمية</dt><dd>${p.join_date ? fmtDate(p.join_date) : '—'}</dd>
       ${p.notes ? `<dt>ملاحظات</dt><dd>${esc(p.notes)}</dd>` : ''}
     </dl>
     <h3 style="margin-top:16px">الـ QR بتاعك</h3>
@@ -604,13 +602,14 @@ function playerView(p, admin) {
     <div class="row" style="margin-top:12px">
       <button class="btn gold sm" onclick="printCard()">🖨 اطبع الكارت</button>
       <button class="btn light sm" onclick="playerForm(S.current)">✏️ تعديل</button>
-      <button class="btn green sm" onclick="renewSub()">💳 تجديد الاشتراك</button>
+      <button class="btn green sm" onclick="renewSub()">💳 شحن باقة</button>
       <button class="btn light sm" onclick="resetPw()">🔑 كلمة سر جديدة</button>
       <button class="btn red sm" onclick="toggleActive()">${p.active ? '⛔ إيقاف الحساب' : '✅ تفعيل الحساب'}</button>
     </div>` : ''}
+    ${p.payments && p.payments.length ? `<h3 style="margin-top:16px">المدفوعات</h3><div class="dates">${p.payments.map(x => `<span style="background:var(--okbg);color:var(--ok)">💳 ${esc(x.label)} · ${x.amount} ج · ${fmtDate(x.t.slice(0, 10))}</span>`).join('')}</div>` : ''}
     <h3 style="margin-top:16px">تواريخ الحضور (${p.attendance.length})
       ${p.unpaid_count ? `<span class="chip bad">${p.unpaid_count} تمرينة من غير دفع</span>` : ''}</h3>
-    <div class="dates">${p.attendance.map(a => `<span style="${a.paid ? '' : 'background:var(--badbg);color:var(--bad)'}">${a.paid ? '💰' : '❌'} ${dayName(a.t)} ${fmtDate(a.t)}</span>`).join('') || '<span class="muted">لسه مفيش حضور</span>'}</div>`;
+    <div class="dates" style="margin-top:8px">${p.attendance.map(a => `<span style="${a.paid ? '' : 'background:var(--badbg);color:var(--bad)'}">${a.paid ? '💰' : '❌'} ${dayName(a.t)} ${fmtDate(a.t)}</span>`).join('') || '<span class="muted">لسه مفيش حضور</span>'}</div>`;
 }
 
 function playerForm(p) {
@@ -633,8 +632,7 @@ function playerForm(p) {
         <div><label>تليفون اللعيب</label><input name="phone" type="tel" dir="ltr" value="${esc(p.phone)}"></div>
         <div><label>تليفون ولي الأمر</label><input name="parent_phone" type="tel" dir="ltr" value="${esc(p.parent_phone)}"></div>
         <div><label>المجموعة</label><input name="group" placeholder="مثال: تحت 14" value="${esc(p.group)}"></div>
-        <div><label>تاريخ الاشتراك في الأكاديمية</label><input name="join_date" type="date" value="${esc(p.join_date)}"></div>
-        <div><label>الاشتراك مدفوع لحد</label><input name="paid_until" type="date" value="${esc(p.paid_until)}"></div>
+        <div><label>تاريخ الانضمام للأكاديمية</label><input name="join_date" type="date" value="${esc(p.join_date)}"></div>
         ${edit ? '' : '<div><label>كلمة السر (سيبها فاضية تتعمل لوحدها)</label><input name="password" dir="ltr"></div>'}
       </div>
       <label>ملاحظات</label><textarea name="notes" rows="2">${esc(p.notes)}</textarea>
@@ -697,21 +695,15 @@ async function resetPw(first) {
 }
 function renewSub() {
   const p = S.current;
-  openModal(`<h2>تجديد اشتراك ${esc(p.name)}</h2>
-    <p class="muted" style="margin-top:0">${p.paid_until ? 'مدفوع حالياً لحد ' + fmtDate(p.paid_until) : 'مفيش اشتراك متسجل'}</p>
-    <div class="row">${[1, 2, 3, 6].map(m => `<button class="btn gold grow" onclick="doRenew(${m}, this)">${m === 1 ? 'شهر' : m === 2 ? 'شهرين' : m + ' شهور'}</button>`).join('')}</div>
+  openModal(`<h2>شحن باقة لـ ${esc(p.name)}</h2>
+    <p class="muted" style="margin-top:0">الرصيد الحالي: ${p.balance} ${p.balance === 1 ? 'تمرينة' : 'تمرينات'}${p.unpaid_count ? ' · عليه ' + p.unpaid_count + ' تمرينة من غير دفع (هتتخصم من الباقة الأول)' : ''}</p>
+    <div class="row">${pkgButtons(p.id, 'doRenew')}</div>
     <div style="height:10px"></div><button class="btn light block" onclick="openPlayer('${esc(p.id)}')">رجوع</button>`);
 }
-async function doRenew(months, btn) {
+async function doRenew(id, sessions, btn) {
   busy(btn, true);
-  try { const r = await call('renewSubscription', { id: S.current.id, months: months }); toast('الاشتراك سارٍ لحد ' + fmtDate(r.paid_until)); openPlayer(S.current.id); }
+  try { const r = await call('addPackage', { id: id, sessions: sessions }); toast(`اتسجل ${r.label} (${r.amount} ج) — الرصيد ${r.balance}`); openPlayer(id); }
   catch (e) { toast(e.message); busy(btn, false); }
-}
-async function toggleActive() {
-  const on = !S.current.active;
-  if (!on && !confirm('إيقاف الحساب: اللعيب مش هيقدر يدخل، والسكان هيقول إنه موقوف. تاريخه هيفضل محفوظ. تكمل؟')) return;
-  try { await call('setActive', { id: S.current.id, active: on }); toast(on ? 'اتفعّل' : 'اتوقف'); openPlayer(S.current.id); if (S.tab === 'players') renderPlayers(); }
-  catch (e) { toast(e.message); }
 }
 
 function shrinkImage(file) {

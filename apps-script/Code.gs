@@ -11,10 +11,18 @@ const TOKEN_DAYS = 60;
 
 const SHEETS = {
   Players: ['id', 'password_hash', 'salt', 'name', 'birthdate', 'position', 'jersey', 'height',
-    'phone', 'parent_phone', 'group', 'join_date', 'paid_until', 'photo', 'notes', 'active', 'created_at', 'status', 'branch'],
+    'phone', 'parent_phone', 'group', 'join_date', 'paid_until', 'photo', 'notes', 'active', 'created_at', 'status', 'branch', 'balance'],
   Attendance: ['timestamp', 'date', 'player_id', 'player_name', 'by', 'paid'],
+  Payments: ['timestamp', 'date', 'player_id', 'player_name', 'branch', 'package', 'sessions', 'amount', 'by'],
   Admins: ['username', 'password_hash', 'salt', 'name', 'created_at']
 };
+
+// Session packages (EGP). Each check-in uses one session from the player's balance.
+const PACKAGES = [
+  { sessions: 1, price: 185, label: 'تمرينة' },
+  { sessions: 4, price: 600, label: '4 تمرينات' },
+  { sessions: 8, price: 1150, label: '8 تمرينات' }
+];
 
 const BRANCHES = ['مصر الجديدة', 'المنيل', 'مدينة نصر'];
 
@@ -186,7 +194,7 @@ function api(action, token, payload) {
 const ACTIONS = {
   info: {
     fn: function () {
-      return { academy: ACADEMY_NAME, hasAdmin: table_('Admins').rows.length > 0, appUrl: appUrl_() };
+      return { academy: ACADEMY_NAME, hasAdmin: table_('Admins').rows.length > 0, appUrl: appUrl_(), packages: PACKAGES };
     }
   },
 
@@ -311,23 +319,28 @@ const ACTIONS = {
     }
   },
 
-  renewSubscription: {
+  addPackage: {
     role: 'admin', write: true,
-    fn: function (p) {
+    fn: function (p, ctx) {
+      const pkg = PACKAGES.filter(function (k) { return k.sessions === Number(p.sessions); })[0];
+      if (!pkg) throw new Error('الباقة دي مش موجودة');
       const t = table_('Players');
       const row = findPlayer_(t, p.id);
       if (!row) throw new Error('اللعيب مش موجود');
-      const months = Math.max(1, Math.min(12, Number(p.months) || 1));
-      const today = today_();
-      const base = row.paid_until && row.paid_until > today ? row.paid_until : today;
-      row.paid_until = addMonths_(base, months);
-      update_(t, row);
-      // sessions he attended unpaid up to the new date are now covered
+      append_('Payments', { timestamp: now_(), date: today_(), player_id: row.id, player_name: row.name, branch: row.branch,
+        package: pkg.label, sessions: pkg.sessions, amount: pkg.price, by: ctx.user.username });
+      let balance = balance_(row) + pkg.sessions;
+      // sessions he already attended without paying get covered first (oldest first)
       const at = table_('Attendance');
-      at.rows.forEach(function (a) {
-        if (a.player_id === row.id && a.paid !== 'yes' && a.date <= row.paid_until) { a.paid = 'yes'; update_(at, a); }
-      });
-      return { id: row.id, paid_until: row.paid_until, sub_status: row.paid_until >= today ? 'paid' : 'expired' };
+      let covered = 0;
+      at.rows.filter(function (x) { return x.player_id === row.id && x.paid !== 'yes'; })
+        .sort(function (x, y) { return x.timestamp < y.timestamp ? -1 : 1; })
+        .forEach(function (x) { if (balance > 0) { x.paid = 'yes'; update_(at, x); balance--; covered++; } });
+      row.balance = String(balance);
+      update_(t, row);
+      const today = today_();
+      const paidToday = at.rows.some(function (x) { return x.player_id === row.id && x.date === today && x.paid === 'yes'; });
+      return { id: row.id, balance: balance, covered: covered, amount: pkg.price, label: pkg.label, paid_now: paidToday };
     }
   },
 
@@ -346,15 +359,19 @@ const ACTIONS = {
       if (row.active === 'no') status = 'inactive';
       else if (already) status = 'duplicate';
       else {
+        const bal = balance_(row);
+        const paid = bal > 0;
+        if (paid) { row.balance = String(bal - 1); update_(table_('Players'), row); }
         append_('Attendance', { timestamp: now_(), date: today, player_id: row.id, player_name: row.name, by: ctx.user.username,
-          paid: row.paid_until && row.paid_until >= today ? 'yes' : 'no' });
+          paid: paid ? 'yes' : 'no' });
       }
+      const todayRow = table_('Attendance').rows.filter(function (a) { return a.player_id === row.id && a.date === today; })[0];
       const count = att.length + (status === 'ok' ? 1 : 0);
       const v = publicPlayer_(row, null, today);
       v.count = count;
       v.last_before = previous.length ? previous[previous.length - 1] : '';
       v.month_count = att.filter(function (a) { return a.date.slice(0, 7) === today.slice(0, 7); }).length + (status === 'ok' ? 1 : 0);
-      return { status: status, player: v, time: Utilities.formatDate(new Date(), TZ, 'HH:mm') };
+      return { status: status, player: v, paid_now: !!(todayRow && todayRow.paid === 'yes'), time: Utilities.formatDate(new Date(), TZ, 'HH:mm') };
     }
   },
 
@@ -378,7 +395,9 @@ const ACTIONS = {
         .filter(function (r) { return r.active !== 'no' && !seen[r.id] && inBranch(r.id); })
         .map(function (r) { return { id: r.id, name: r.name, position: r.position, group: r.group, branch: r.branch }; });
       present.splice(0, present.length, ...present.filter(function (x) { return inBranch(x.id); }));
-      return { date: date, present: present, absent: absent };
+      const pays = table_('Payments').rows.filter(function (x) { return x.date === date && (!p.branch || x.branch === p.branch); });
+      const income = pays.reduce(function (sum, x) { return sum + (Number(x.amount) || 0); }, 0);
+      return { date: date, present: present, absent: absent, income: income, payments: pays.length };
     }
   },
 
@@ -448,6 +467,9 @@ function playerDetail_(id) {
   v.month_count = att.filter(function (a) { return a.t.slice(0, 7) === today.slice(0, 7); }).length;
   v.last = att.length ? att[0].t : '';
   v.qr = appUrl_() + '?p=' + encodeURIComponent(row.id);
+  v.payments = table_('Payments').rows.filter(function (x) { return x.player_id === row.id; })
+    .map(function (x) { return { t: x.timestamp, label: x.package, amount: Number(x.amount) || 0 }; })
+    .sort(function (a, b) { return a.t < b.t ? 1 : -1; });
   return v;
 }
 
@@ -455,7 +477,8 @@ function publicPlayer_(r, stats, today) {
   const v = {};
   ['id'].concat(PLAYER_FIELDS).concat(['photo', 'active', 'status']).forEach(function (f) { v[f] = r[f] || ''; });
   v.active = r.active !== 'no';
-  v.sub_status = !r.paid_until ? 'none' : (r.paid_until >= today ? 'paid' : 'expired');
+  v.balance = balance_(r);
+  v.sub_status = v.balance > 0 ? 'paid' : 'none';
   if (stats) {
     const s = stats[r.id];
     v.count = s ? s.count : 0;
@@ -463,6 +486,8 @@ function publicPlayer_(r, stats, today) {
   }
   return v;
 }
+
+function balance_(r) { return Math.max(0, parseInt(r.balance, 10) || 0); }
 
 function attendanceStats_() {
   const stats = {};
