@@ -26,6 +26,7 @@ function setup() {
   ensureSheets_();
   secret_();
   const form = ensureForm_();
+  Logger.log('Data sheet: ' + ss_().getUrl());
   Logger.log('Registration form: ' + form.getPublishedUrl());
 }
 
@@ -557,10 +558,26 @@ function auth_(token, role) {
 
 /* ---------------- sheet helpers ---------------- */
 
+/** The data spreadsheet: the bound one, or one this script creates and remembers. */
+let SS_ = null;
+function ss_() {
+  if (SS_) return SS_;
+  SS_ = SpreadsheetApp.getActiveSpreadsheet();
+  if (SS_) return SS_;
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('SHEET_ID');
+  if (id) {
+    try { SS_ = SpreadsheetApp.openById(id); return SS_; } catch (e) { /* deleted → create again */ }
+  }
+  SS_ = SpreadsheetApp.create('High Quality — الحضور');
+  props.setProperty('SHEET_ID', SS_.getId());
+  return SS_;
+}
+
 let SHEETS_READY_ = false;
 function ensureSheets_() {
   if (SHEETS_READY_) return;
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = ss_();
   Object.keys(SHEETS).forEach(function (name) {
     let sh = ss.getSheetByName(name);
     if (!sh) sh = ss.insertSheet(name);
@@ -576,7 +593,7 @@ function ensureSheets_() {
 const TABLE_CACHE_ = {};
 function table_(name) {
   if (TABLE_CACHE_[name]) return TABLE_CACHE_[name];
-  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  const sh = ss_().getSheetByName(name);
   const headers = SHEETS[name];
   const values = sh.getDataRange().getValues();
   const rows = [];
