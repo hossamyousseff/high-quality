@@ -5,16 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>High Quality — أكاديمية الكرة الطائرة</title>
 <meta name="description" content="High Quality Volleyball Academy — حضور اللعيبة بالـ QR">
-<meta name="theme-color" content="#0b1d3a">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23f5b301'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='900' font-size='26' text-anchor='middle' fill='%230b1d3a'%3EHQ%3C/text%3E%3C/svg%3E">
+<meta name="theme-color" content="#f26b1d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23f26b1d'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='900' font-size='26' text-anchor='middle' fill='%23ffffff'%3EHQ%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
   :root{
-    --navy:#0b1d3a; --navy2:#13294f; --gold:#f5b301; --gold2:#ffcf4a;
-    --bg:#f3f5f9; --card:#ffffff; --ink:#14213d; --muted:#6b7590; --line:#e3e7ef;
+    /* High Quality orange */
+    --brand:#f26b1d; --brand2:#c9520c; --brandbg:#fff1e6; --dark:#1f1a17;
+    --navy:var(--brand); --navy2:var(--brand2); --gold:var(--dark); --gold2:#ffe2cc;
+    --bg:#faf6f2; --card:#ffffff; --ink:#1f1a17; --muted:#6b7590; --line:#e3e7ef;
     --ok:#12a150; --okbg:#e6f7ee; --warn:#c98200; --warnbg:#fff5dc; --bad:#d63b3b; --badbg:#fdeaea;
     --radius:16px;
   }
@@ -24,7 +26,7 @@
   button,input,select,textarea{font-family:inherit;font-size:15px}
   .hidden{display:none!important}
 
-  header.top{background:var(--navy);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:20}
+  header.top{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:20}
   .logo{width:40px;height:40px;border-radius:12px;background:var(--gold);color:var(--navy);display:grid;place-items:center;font-weight:800;font-size:16px;flex:none}
   .brand{flex:1;line-height:1.2}
   .brand b{display:block;font-size:17px;letter-spacing:.3px}
@@ -32,9 +34,13 @@
   .top .ghost{background:transparent;border:1px solid rgba(255,255,255,.3);color:#fff;padding:6px 12px;border-radius:10px;cursor:pointer}
 
   nav.tabs{display:flex;background:var(--navy2);overflow-x:auto;position:sticky;top:68px;z-index:19}
-  nav.tabs button{flex:1;min-width:84px;background:none;border:none;color:#c9d3e8;padding:12px 8px;cursor:pointer;font-weight:600;border-bottom:3px solid transparent;white-space:nowrap}
-  nav.tabs button.on{color:#fff;border-bottom-color:var(--gold)}
+  nav.tabs button{flex:1;min-width:84px;background:none;border:none;color:rgba(255,255,255,.75);padding:12px 8px;cursor:pointer;font-weight:600;border-bottom:3px solid transparent;white-space:nowrap}
+  nav.tabs button.on{color:#fff;border-bottom-color:#fff}
 
+  .branchbar{display:flex;gap:8px;overflow-x:auto;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:112px;z-index:18}
+  .branchbar button{flex:none;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;font-weight:700;cursor:pointer;color:var(--ink)}
+  .branchbar button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  .chip.br{background:var(--brandbg);color:var(--brand2)}
   main{max-width:760px;margin:0 auto;padding:16px}
   .card{background:var(--card);border-radius:var(--radius);padding:16px;box-shadow:0 1px 3px rgba(11,29,58,.07);margin-bottom:14px}
   h2{font-size:19px;margin:0 0 12px}
@@ -43,12 +49,12 @@
 
   label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px;font-weight:600}
   input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);outline:none}
-  input:focus,select:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(245,179,1,.2)}
+  input:focus,select:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(242,107,29,.2)}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
   @media (max-width:520px){.grid2{grid-template-columns:1fr}}
 
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:none;border-radius:12px;padding:11px 16px;font-weight:700;cursor:pointer;background:var(--navy);color:#fff}
-  .btn.gold{background:var(--gold);color:var(--navy)}
+  .btn.gold{background:var(--brand);color:#fff}
   .btn.light{background:#eef1f7;color:var(--ink)}
   .btn.red{background:var(--badbg);color:var(--bad)}
   .btn.green{background:var(--okbg);color:var(--ok)}
@@ -137,6 +143,7 @@
   <button class="ghost" onclick="logout()">خروج</button>
 </header>
 <nav class="tabs hidden" id="tabs"></nav>
+<div class="branchbar hidden" id="branchBar"></div>
 
 <main id="app"><div class="card muted" style="text-align:center">جاري التحميل…</div></main>
 
@@ -145,8 +152,9 @@
 
 <script>
 /* ======================= state & backend ======================= */
+const BRANCHES = ['مصر الجديدة', 'المنيل', 'مدينة نصر'];
 const POSITIONS = ['ضارب (Outside)', 'معد (Setter)', 'بلوكر (Middle)', 'ضارب مقابل (Opposite)', 'ليبرو (Libero)', 'لسه بيتحدد'];
-const S = { token: store('get', 'hq_token') || '', role: '', user: null, info: null, params: {}, tab: 'scan', scanner: null, lastCode: '', lastCodeAt: 0, pendingCheckin: '' };
+const S = { branch: store('get', 'hq_branch') || '', token: store('get', 'hq_token') || '', role: '', user: null, info: null, params: {}, tab: 'scan', scanner: null, lastCode: '', lastCodeAt: 0, pendingCheckin: '' };
 
 function store(op, k, v) {
   try {
@@ -333,8 +341,21 @@ function go(tab) {
   if (tab !== 'scan') stopScanner();
   S.tab = tab;
   $('#tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  renderBranchBar();
   ({ scan: renderScan, today: renderToday, players: renderPlayers, absent: renderAbsent, settings: renderSettings })[tab]();
 }
+
+/* ======================= branches ======================= */
+function renderBranchBar() {
+  const bar = $('#branchBar');
+  const show = S.role === 'admin' && ['today', 'players', 'absent'].includes(S.tab);
+  bar.classList.toggle('hidden', !show);
+  if (!show) return;
+  bar.innerHTML = [['', 'كل الفروع']].concat(BRANCHES.map(b => [b, b]))
+    .map(b => `<button class="${S.branch === b[0] ? 'on' : ''}" onclick="setBranch('${b[0]}')">${b[1]}</button>`).join('');
+}
+function setBranch(b) { S.branch = b; store('set', 'hq_branch', b); go(S.tab); }
+function branchChip(p) { return p.branch ? `<span class="chip br">📍 ${esc(p.branch)}</span>` : ''; }
 
 /* ======================= scan ======================= */
 function renderScan() {
@@ -343,7 +364,7 @@ function renderScan() {
       <h2>تسجيل الحضور</h2>
       <div id="reader" class="hidden"></div>
       <div class="row" style="margin-top:10px">
-        <label class="btn gold grow" style="margin:0;color:var(--navy)">📸 صوّر الكود
+        <label class="btn gold grow" style="margin:0;color:#fff">📸 صوّر الكود
           <input type="file" accept="image/*" capture="environment" id="snapIn" class="hidden"></label>
         <button class="btn light grow" id="camBtn" onclick="toggleScanner()">🎥 كاميرا مباشرة</button>
       </div>
@@ -401,7 +422,7 @@ async function doCheckin(code) {
           <div class="status">${title}</div>
           <div style="font-size:20px;font-weight:800">${esc(p.name)}</div>
           <div class="muted">${esc(p.id)} · ${esc(p.position || 'المركز مش متحدد')}${p.jersey ? ' · رقم ' + esc(p.jersey) : ''}</div>
-          <div class="chips">${subChip(p)}${p.group ? `<span class="chip">${esc(p.group)}</span>` : ''}</div>
+          <div class="chips">${branchChip(p)}${subChip(p)}${p.group ? `<span class="chip">${esc(p.group)}</span>` : ''}</div>
         </div>
         <div style="text-align:center"><div class="bignum">${p.count}</div><div class="muted">تمرينة</div></div>
       </div>
@@ -486,10 +507,10 @@ function stopScanner() {
 async function renderToday(date) {
   $('#app').innerHTML = `<div class="card muted">جاري التحميل…</div>`;
   try {
-    const r = await call('todayReport', { date: date || '' });
+    const r = await call('todayReport', { date: date || '', branch: S.branch });
     $('#app').innerHTML = `
       <div class="card">
-        <div class="row"><h2 class="grow" style="margin:0">حضور يوم ${dayName(r.date)}</h2>
+        <div class="row"><h2 class="grow" style="margin:0">حضور يوم ${dayName(r.date)}${S.branch ? ' · ' + esc(S.branch) : ''}</h2>
           <input type="date" value="${r.date}" style="width:auto" onchange="renderToday(this.value)"></div>
         <div class="stats" style="margin-top:12px">
           <div class="stat"><b style="color:var(--ok)">${r.present.length}</b><span>حضروا</span></div>
@@ -513,7 +534,7 @@ async function renderPlayers() {
     S.players = await call('listPlayers');
     $('#app').innerHTML = `
       <div class="card">
-        <div class="row"><h2 class="grow" style="margin:0">اللعيبة (${S.players.length})</h2>
+        <div class="row"><h2 class="grow" style="margin:0">اللعيبة${S.branch ? ' · ' + esc(S.branch) : ''} (${S.players.filter(inBranch).length})</h2>
           <button class="btn gold" onclick="playerForm()">+ لعيب جديد</button></div>
         ${S.players.some(p => p.status === 'new') ? `<div class="result duplicate" style="margin-top:12px;padding:10px 12px;display:block">
           🆕 <b>${S.players.filter(p => p.status === 'new').length}</b> لعيب جديد لسه ماوصلتلهمش بياناتهم. افتح كل واحد ودوس "ابعتله الـ ID وكلمة السر".</div>` : ''}
@@ -525,14 +546,16 @@ async function renderPlayers() {
   } catch (e) { $('#app').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
 }
 
+function inBranch(p) { return !S.branch || p.branch === S.branch; }
+
 function drawPlayerList() {
   const q = ($('#pSearch').value || '').trim().toLowerCase();
-  const list = S.players.filter(p => !q || [p.name, p.id, p.position, p.group].join(' ').toLowerCase().includes(q));
+  const list = S.players.filter(inBranch).filter(p => !q || [p.name, p.id, p.position, p.group, p.branch].join(' ').toLowerCase().includes(q));
   $('#pList').innerHTML = list.map(p => `
     <div class="item" onclick="openPlayer('${esc(p.id)}')">
       <div class="avatar sm">${esc(initials(p.name))}</div>
       <div class="info"><b>${esc(p.name)}${p.status === 'new' ? ' <span class="chip warn">🆕 جديد</span>' : ''}${p.active ? '' : ' <span class="chip bad">موقوف</span>'}</b>
-        <span class="muted">${esc(p.id)} · ${esc(p.position || '—')}${p.group ? ' · ' + esc(p.group) : ''}</span></div>
+        <span class="muted">${esc(p.id)} · ${esc(p.position || '—')}${!S.branch && p.branch ? ' · 📍 ' + esc(p.branch) : ''}</span></div>
       <div class="side"><b style="color:var(--ink);font-size:16px">${p.count}</b> تمرينة<br>${p.sub_status === 'expired' ? '<span style="color:var(--bad)">الاشتراك خلص</span>' : (p.last ? fmtDate(p.last.slice(0, 10)) : 'لسه ماجاش')}</div>
     </div>`).join('') || `<div class="muted" style="padding:10px 0">${S.players.length ? 'مفيش نتايج' : 'لسه مفيش لعيبة. دوس "لعيب جديد".'}</div>`;
 }
@@ -560,6 +583,7 @@ function playerView(p, admin) {
       <div class="stat"><b style="font-size:15px;line-height:28px">${p.last ? fmtDate(p.last.slice(0, 10)) : '—'}</b><span>آخر حضور</span></div>
     </div>
     <dl class="kv">
+      <dt>الفرع</dt><dd>${esc(p.branch || '—')}</dd>
       <dt>المركز</dt><dd>${esc(p.position || '—')}</dd>
       <dt>رقم القميص</dt><dd>${esc(p.jersey || '—')}</dd>
       <dt>المجموعة</dt><dd>${esc(p.group || '—')}</dd>
@@ -598,6 +622,7 @@ function playerForm(p) {
         <div id="photoPrev">${avatar(p, 'lg')}</div>
         <div class="grow"><label style="margin-top:0">صورة اللعيب</label><input type="file" accept="image/*" id="photoIn"></div>
       </div>
+      <label>الفرع *</label><select name="branch" required><option value="">اختار الفرع</option>${BRANCHES.map(b => `<option ${(p.branch || (!edit && S.branch)) === b ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>
       <label>الاسم بالكامل *</label><input name="name" required value="${esc(p.name)}">
       <div class="grid2">
         <div><label>المركز</label><select name="position"><option value="">—</option>${pos}</select></div>
@@ -721,7 +746,7 @@ async function renderAbsent(days) {
   days = days || S.absDays || 7; S.absDays = days;
   $('#app').innerHTML = `<div class="card muted">جاري التحميل…</div>`;
   try {
-    const list = await call('absences', { days: days });
+    const list = await call('absences', { days: days, branch: S.branch });
     $('#app').innerHTML = `
       <div class="card">
         <h2>تنبيه الغياب</h2>

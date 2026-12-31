@@ -11,12 +11,14 @@ const TOKEN_DAYS = 60;
 
 const SHEETS = {
   Players: ['id', 'password_hash', 'salt', 'name', 'birthdate', 'position', 'jersey', 'height',
-    'phone', 'parent_phone', 'group', 'join_date', 'paid_until', 'photo', 'notes', 'active', 'created_at', 'status'],
+    'phone', 'parent_phone', 'group', 'join_date', 'paid_until', 'photo', 'notes', 'active', 'created_at', 'status', 'branch'],
   Attendance: ['timestamp', 'date', 'player_id', 'player_name', 'by', 'paid'],
   Admins: ['username', 'password_hash', 'salt', 'name', 'created_at']
 };
 
-const PLAYER_FIELDS = ['name', 'birthdate', 'position', 'jersey', 'height', 'phone', 'parent_phone',
+const BRANCHES = ['مصر الجديدة', 'المنيل', 'مدينة نصر'];
+
+const PLAYER_FIELDS = ['branch', 'name', 'birthdate', 'position', 'jersey', 'height', 'phone', 'parent_phone',
   'group', 'join_date', 'paid_until', 'notes'];
 
 /* ---------------- web entry ---------------- */
@@ -34,6 +36,7 @@ function setup() {
 
 // Form question title → Players column
 const FORM_MAP = {
+  'الفرع': 'branch',
   'الاسم بالكامل': 'name',
   'تاريخ الميلاد': 'birthdate',
   'المركز': 'position',
@@ -53,6 +56,7 @@ const EXISTING_FORM_ID = '1_Z_2SlLmBB_7Sv0huyQJoObiLt5DfouHej8XmmsiaiE';
 function fieldForTitle_(title) {
   const t = String(title || '');
   if (FORM_MAP[t]) return FORM_MAP[t];
+  if (/فرع|branch/i.test(t)) return 'branch';
   if (/ولي|والد|الأب|الام|الأم|parent/i.test(t)) return 'parent_phone';
   if (/موبايل|تليفون|هاتف|واتس|رقم ت|phone/i.test(t)) return 'phone';
   if (/ميلاد|birth/i.test(t)) return 'birthdate';
@@ -85,6 +89,10 @@ function ensureForm_() {
   form.getItems().forEach(function (it) { const f = fieldForTitle_(it.getTitle()); if (f) have[f] = true; });
   const phoneRule = FormApp.createTextValidation().setHelpText('اكتب رقم موبايل صحيح (11 رقم)')
     .requireTextMatchesPattern('^\\+?[0-9 ]{10,15}$').build();
+  if (!have.branch) {
+    const b = form.addMultipleChoiceItem().setTitle('الفرع').setChoiceValues(BRANCHES).setRequired(true);
+    form.moveItem(b.getIndex(), 0);
+  }
   if (!have.name) form.addTextItem().setTitle('الاسم بالكامل').setRequired(true);
   if (!have.birthdate) form.addDateItem().setTitle('تاريخ الميلاد').setRequired(true);
   if (!have.position) form.addMultipleChoiceItem().setTitle('المركز').setChoiceValues(FORM_POSITIONS).setRequired(true);
@@ -362,9 +370,14 @@ const ACTIONS = {
         seen[a.player_id] = true;
         present.push({ id: a.player_id, name: a.player_name, time: a.timestamp.slice(11, 16) });
       });
-      const absent = table_('Players').rows
-        .filter(function (r) { return r.active !== 'no' && !seen[r.id]; })
-        .map(function (r) { return { id: r.id, name: r.name, position: r.position, group: r.group }; });
+      const branchOf = {};
+      const players = table_('Players').rows;
+      players.forEach(function (r) { branchOf[r.id] = r.branch; });
+      const inBranch = function (id) { return !p.branch || branchOf[id] === p.branch; };
+      const absent = players
+        .filter(function (r) { return r.active !== 'no' && !seen[r.id] && inBranch(r.id); })
+        .map(function (r) { return { id: r.id, name: r.name, position: r.position, group: r.group, branch: r.branch }; });
+      present.splice(0, present.length, ...present.filter(function (x) { return inBranch(x.id); }));
       return { date: date, present: present, absent: absent };
     }
   },
@@ -378,6 +391,7 @@ const ACTIONS = {
       const list = [];
       table_('Players').rows.forEach(function (r) {
         if (r.active === 'no') return;
+        if (p.branch && r.branch !== p.branch) return;
         const s = stats[r.id];
         const ref = s ? s.last.slice(0, 10) : (r.join_date || r.created_at.slice(0, 10));
         const gap = daysBetween_(ref, today);
@@ -581,6 +595,11 @@ function ensureSheets_() {
   Object.keys(SHEETS).forEach(function (name) {
     let sh = ss.getSheetByName(name);
     if (!sh) sh = ss.insertSheet(name);
+    const width = sh.getLastColumn();
+    if (sh.getLastRow() > 0 && width < SHEETS[name].length) {
+      // new columns added in an update → extend the header row
+      sh.getRange(1, 1, 1, SHEETS[name].length).setValues([SHEETS[name]]);
+    }
     if (sh.getLastRow() === 0) {
       const headers = SHEETS[name];
       sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#0b1d3a').setFontColor('#ffffff');

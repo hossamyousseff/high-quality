@@ -24,6 +24,7 @@ function makeSheet(name) {
     getDataRange: () => ({ getValues: () => data().length ? data().map(r => r.slice()) : [['']] }),
     appendRow: row => { data().push(row.map(strip)); save(); },
     getLastRow: () => data().length,
+    getLastColumn: () => (data()[0] || []).length,
     setFrozenRows() {},
     getRange: (r, c, nr = 1, nc = 1) => Object.assign(Object.create(chain), {
       setValues(vals) {
