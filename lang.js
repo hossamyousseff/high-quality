@@ -79,6 +79,8 @@
     'وكلمة السر اللي اخترتها:': 'and the password you chose:',
     'الفورم لسه ماتعملش. شغّل': 'The form isn\'t created yet. Run',
     'لعيب جديد؟ سجّل بياناتك': 'New player? Register here',
+    'لعيب جديد؟ اعمل حساب': 'New player? Create an account',
+    'الـ ID أو اسم المستخدم': 'ID or username',
     'أكاديمية الكرة الطائرة': 'Volleyball Academy',
     'متسجل النهارده قبل كده': 'Already checked in today',
     'دي آخر تمرينة في رصيده': 'This was the last session in their balance',
@@ -286,30 +288,17 @@
     location.reload();
   };
 
-  // little switch button, injected next to "log out" and on the login screen
-  function addSwitch() {
-    if (document.getElementById('langBtn')) return;
-    const b = document.createElement('button');
-    b.id = 'langBtn'; b.type = 'button'; b.className = 'langbtn';
-    b.textContent = lang === 'en' ? 'عربي' : 'English';
-    b.setAttribute('data-notr', '1');
-    b.onclick = () => window.setLang(lang === 'en' ? 'ar' : 'en');
-    document.body.appendChild(b);
-  }
-
   document.addEventListener('DOMContentLoaded', function () {
-    addSwitch();
     if (lang !== 'en') return;
     document.documentElement.lang = 'en';
     document.documentElement.dir = 'ltr';
     document.title = 'High Quality — Volleyball Academy';
     walk(document.body);
-    const btn = document.getElementById('langBtn'); if (btn) btn.textContent = 'عربي';
     new MutationObserver(list => {
       list.forEach(m => {
         if (m.type === 'characterData') walk(m.target);
         else if (m.type === 'attributes') walk(m.target);
-        else m.addedNodes.forEach(n => { if (!(n.id === 'langBtn')) walk(n); });
+        else m.addedNodes.forEach(walk);
       });
     }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title'] });
     const c = window.confirm; window.confirm = m => c(tr(m));

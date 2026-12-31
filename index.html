@@ -68,13 +68,15 @@
 
   .auth{max-width:400px;margin:40px auto}
   .auth .hero{text-align:center;margin-bottom:18px}
-  .langbtn{position:fixed;bottom:14px;left:14px;z-index:50;background:#fff;color:var(--brand2);border:1.5px solid var(--brand);border-radius:20px;padding:6px 14px;font:700 13px Cairo,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer}
-  body{padding-bottom:56px}
-  @media print{.langbtn{display:none}}
+  .langsw{display:flex;width:max-content;margin:0 auto 12px;background:#fff;border:1.5px solid var(--brand);border-radius:22px;overflow:hidden}
+  .langsw button{border:0;background:transparent;color:var(--brand2);font:700 14px Cairo,sans-serif;padding:6px 16px;cursor:pointer}
+  .langsw button.on{background:var(--brand);color:#fff}
+  .langsw.sm{margin:0 8px;border-color:rgba(255,255,255,.7);background:rgba(255,255,255,.15)}
+  .langsw.sm button{color:#fff;padding:4px 10px;font-size:13px}
+  .langsw.sm button.on{background:#fff;color:var(--brand2)}
+  @media print{.langsw{display:none}}
   a.btn{text-decoration:none}
   .signup{margin-top:16px;padding-top:14px;border-top:1px solid #eee}
-  .reqrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eee;flex-wrap:wrap}
-  .tabs .badge{background:#d62828;color:#fff;border-radius:10px;padding:0 7px;font-size:12px;margin-inline-start:4px}
   .auth .hero .logo{width:140px;height:140px;margin:0 auto 10px;display:block;box-shadow:0 0 0 4px var(--brand),0 8px 24px rgba(242,107,29,.25)}
   .auth .hero h1{margin:0;font-size:24px}
   .err{background:var(--badbg);color:var(--bad);padding:10px 12px;border-radius:12px;margin-top:10px;font-size:14px}
@@ -149,6 +151,7 @@
 <header class="top hidden" id="topbar">
   <img class="logo" src="logo-192.png" alt="High Quality">
   <div class="brand"><b>High Quality</b><span id="whoami">أكاديمية الكرة الطائرة</span></div>
+  <div class="langsw sm"><button type="button" onclick="setLang('ar')" id="lgAr">ع</button><button type="button" onclick="setLang('en')" id="lgEn">EN</button></div>
   <button class="ghost" onclick="logout()">خروج</button>
 </header>
 <nav class="tabs hidden" id="tabs"></nav>
@@ -177,6 +180,8 @@ function store(op, k, v) {
 const API_URL = 'https://script.google.com/macros/s/AKfycbz6Nej4PhS-GzRDtG1ILFheOKmdZZW2IW0QC0N-L7sftweL1Oj16qbsbNe5J5aPgJ2o/exec';
 const IS_LOCAL = /^(localhost|127\.|10\.|192\.168\.|172\.)/.test(location.hostname);
 const SITE = location.origin + location.pathname;
+/* Player registration form (used if the server doesn't send its own link). */
+const FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdU2c3Y6vcvYtSuo5sQQti9bhiF2amVe1dmS8DQYIcXDjS35A/viewform';
 
 async function call(action, payload) {
   let r;
@@ -273,7 +278,7 @@ async function boot() {
 
 function authShell(inner) {
   $('#topbar').classList.add('hidden'); $('#tabs').classList.add('hidden');
-  $('#app').innerHTML = `<div class="auth"><div class="hero"><img class="logo" src="logo-512.png" alt="High Quality"><h1>High Quality</h1><div class="muted">أكاديمية الكرة الطائرة</div></div><div class="card">${inner}</div></div>`;
+  $('#app').innerHTML = `<div class="auth"><div class="langsw"><button type="button" onclick="setLang('ar')" class="${window.HQ_LANG === 'en' ? '' : 'on'}">عربي</button><button type="button" onclick="setLang('en')" class="${window.HQ_LANG === 'en' ? 'on' : ''}">English</button></div><div class="hero"><img class="logo" src="logo-512.png" alt="High Quality"><h1>High Quality</h1><div class="muted">أكاديمية الكرة الطائرة</div></div><div class="card">${inner}</div></div>`;
 }
 
 function renderLogin() {
@@ -291,9 +296,7 @@ function renderLogin() {
     </form>
     <div class="signup">
       <div class="muted" style="text-align:center;margin:4px 0 8px">معندكش حساب؟</div>
-      ${S.info && S.info.formUrl ? `<a class="btn light block" target="_blank" rel="noopener" href="${esc(S.info.formUrl)}">🏐 لعيب جديد؟ سجّل بياناتك</a>` : ''}
-      <div style="height:8px"></div>
-      <button class="btn light block" type="button" onclick="renderCoachSignup()">🧑‍🏫 كابتن جديد؟ اطلب حساب</button>
+      <a class="btn light block" href="${esc((S.info && S.info.formUrl) || FORM_URL)}">🏐 لعيب جديد؟ اعمل حساب</a>
     </div>`);
   $('#loginForm').onsubmit = async function (ev) {
     ev.preventDefault();
@@ -302,33 +305,6 @@ function renderLogin() {
       const r = await call('login', { id: this.id.value, password: this.password.value });
       saveSession(r); enter();
     } catch (e) { $('#loginErr').innerHTML = `<div class="err">${esc(e.message)}</div>`; busy(btn, false); }
-  };
-}
-
-function renderCoachSignup() {
-  authShell(`
-    <h2>طلب حساب كابتن</h2>
-    <p class="muted" style="margin-top:0">املا بياناتك، والطلب هيروح لصاحب الأكاديمية. أول ما يوافق تقدر تدخل بنفس اسم المستخدم وكلمة السر.</p>
-    <form id="coachForm">
-      <label>الاسم</label><input name="name" required placeholder="مثال: كابتن أحمد">
-      <label>رقم الموبايل</label><input name="phone" type="tel" dir="ltr" required placeholder="01xxxxxxxxx">
-      <label>اسم المستخدم (بالإنجليزي)</label><input name="username" dir="ltr" autocomplete="username" required placeholder="ahmed">
-      <label>كلمة السر (6 حروف على الأقل)</label><input name="password" type="password" minlength="6" autocomplete="new-password" required>
-      <div style="height:14px"></div>
-      <button class="btn gold block">ابعت الطلب</button>
-      <div id="coachErr"></div>
-    </form>
-    <div style="height:8px"></div>
-    <button class="btn light block" type="button" onclick="renderLogin()">رجوع لتسجيل الدخول</button>`);
-  $('#coachForm').onsubmit = async function (ev) {
-    ev.preventDefault();
-    const btn = this.querySelector('button'); busy(btn, true); $('#coachErr').innerHTML = '';
-    try {
-      await call('requestCoach', Object.fromEntries(new FormData(this).entries()));
-      authShell(`<h2>✅ الطلب اتبعت</h2>
-        <p>طلبك وصل لصاحب الأكاديمية. أول ما يوافق، ادخل بنفس اسم المستخدم وكلمة السر اللي كتبتهم.</p>
-        <button class="btn gold block" onclick="renderLogin()">تسجيل الدخول</button>`);
-    } catch (e) { $('#coachErr').innerHTML = `<div class="err">${esc(e.message)}</div>`; busy(btn, false); }
   };
 }
 
@@ -365,6 +341,7 @@ function logout(silent) {
 }
 
 function enter() {
+  const lg = window.HQ_LANG === 'en' ? 'lgEn' : 'lgAr'; if ($('#' + lg)) $('#' + lg).classList.add('on');
   $('#topbar').classList.remove('hidden');
   $('#whoami').textContent = S.role === 'admin' ? 'المدرب: ' + (S.user.name || S.user.username) : S.user.name;
   if (S.role === 'admin') {
@@ -373,21 +350,12 @@ function enter() {
     $('#tabs').classList.remove('hidden');
     $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.t));
     go('scan');
-    refreshCoachBadge();
     if (S.pendingCheckin) { const p = S.pendingCheckin; S.pendingCheckin = ''; doCheckin(p); }
   } else {
     $('#tabs').classList.add('hidden');
     S.pendingCheckin = '';
     renderMyProfile();
   }
-}
-
-function refreshCoachBadge() {
-  if (!S.user || !S.user.owner) return;
-  call('coachRequests').then(list => {
-    const b = $('#tabs [data-t="settings"]'); if (!b) return;
-    b.innerHTML = 'الإعدادات' + (list.length ? ` <span class="badge">${list.length}</span>` : '');
-  }).catch(() => {});
 }
 
 function go(tab) {
@@ -812,37 +780,8 @@ async function renderAbsent(days) {
 }
 
 /* ======================= settings ======================= */
-function loadCoachRequests() {
-  call('coachRequests').then(list => {
-    const box = $('#coachReqs'); if (!box) return;
-    if (!list.length) { box.textContent = 'مفيش طلبات جديدة.'; return; }
-    box.innerHTML = list.map(c => `<div class="reqrow">
-      <div><b>${esc(c.name)}</b> <span class="muted" dir="ltr">@${esc(c.username)}</span><br><span class="muted" dir="ltr">${esc(c.phone || '')}</span></div>
-      <div class="row">
-        <button class="btn green sm" onclick="decideCoach('${esc(c.username)}', true, this)">✅ موافقة</button>
-        <button class="btn red sm" onclick="decideCoach('${esc(c.username)}', false, this)">رفض</button>
-      </div></div>`).join('');
-  }).catch(e => { if ($('#coachReqs')) $('#coachReqs').textContent = e.message; });
-}
-async function decideCoach(username, approve, btn) {
-  if (!approve && !confirm('ترفض الطلب ده؟')) return;
-  busy(btn, true);
-  try {
-    const r = await call('decideCoach', { username: username, approve: approve });
-    refreshCoachBadge();
-    if (approve && r.phone) {
-      const msg = `أهلاً كابتن ${r.name} 👋\nحسابك في High Quality اتفعّل ✅\nادخل من هنا باسم المستخدم (${r.username}) وكلمة السر اللي اخترتها:\n${SITE}`;
-      openModal(`<h2>✅ ${esc(r.name)} بقى كابتن</h2><p>يقدر يدخل دلوقتي ويتحكم في كل الفروع.</p>
-        <a class="btn green block" target="_blank" href="${waLink(r.phone, msg)}">📲 ابعتله واتساب</a>
-        <div style="height:8px"></div><button class="btn light block" onclick="closeModal()">تمام</button>`);
-    } else toast(approve ? 'اتوافق عليه ✅' : 'اترفض');
-    loadCoachRequests();
-  } catch (e) { toast(e.message); busy(btn, false); }
-}
-
 function renderSettings() {
   $('#app').innerHTML = `
-    ${S.user.owner ? '<div class="card"><h2>🧑‍🏫 طلبات الكباتن</h2><div id="coachReqs" class="muted">جاري التحميل…</div></div>' : ''}
     <div class="card"><h2>📝 فورم تسجيل اللعيبة</h2>
       <p class="muted" style="margin-top:0">ابعت اللينك ده لأي لعيب جديد. أول ما يملاه هيظهر عندك في "اللعيبة" بعلامة 🆕.</p>
       <div id="formBox" class="muted">جاري التحميل…</div></div>
@@ -860,7 +799,6 @@ function renderSettings() {
         <div style="height:12px"></div><button class="btn">تغيير</button>
       </form></div>
     <div class="card muted">كل البيانات محفوظة في ملف Google Sheets بتاعك (Players / Attendance / Admins). تقدر تفتحه أو تنزله Excel في أي وقت.</div>`;
-  if (S.user.owner) loadCoachRequests();
   call('formInfo').then(f => {
     if (!$('#formBox')) return;
     if (!f.url) { $('#formBox').textContent = 'الفورم لسه ماتعملش. شغّل setup مرة من Apps Script.'; return; }

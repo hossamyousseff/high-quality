@@ -423,50 +423,6 @@ const ACTIONS = {
     }
   },
 
-  // A new coach asks for an account from the login page; the owner approves it.
-  requestCoach: {
-    write: true,
-    fn: function (p) {
-      const username = clean_(p.username);
-      const name = clean_(p.name);
-      const phone = clean_(p.phone);
-      if (!name || !username) throw new Error('اكتب اسمك واسم المستخدم');
-      if (!/^[A-Za-z0-9._-]{3,30}$/.test(username)) throw new Error('اسم المستخدم بالإنجليزي أو أرقام بس، من غير مسافات');
-      if (/^HQ-\d+$/i.test(username)) throw new Error('اسم المستخدم ماينفعش يبدأ بـ HQ-');
-      if (!p.password || String(p.password).length < 6) throw new Error('كلمة السر 6 حروف على الأقل');
-      const t = table_('Admins');
-      const old = findAdmin_(username);
-      if (old && old.status !== 'rejected') throw new Error('اسم المستخدم ده موجود، اختار اسم تاني');
-      const salt = Utilities.getUuid();
-      const row = { username: username, password_hash: hash_(p.password, salt), salt: salt, name: name, created_at: now_(), phone: phone, status: 'pending' };
-      if (old) { Object.keys(row).forEach(function (k) { old[k] = row[k]; }); update_(t, old); }
-      else append_('Admins', row);
-      return { username: username };
-    }
-  },
-
-  coachRequests: {
-    role: 'admin',
-    fn: function (p, ctx) {
-      ownerOnly_(ctx);
-      return table_('Admins').rows.filter(function (r) { return r.status === 'pending'; })
-        .map(function (r) { return { username: r.username, name: r.name, phone: r.phone, at: r.created_at }; });
-    }
-  },
-
-  decideCoach: {
-    role: 'admin', write: true,
-    fn: function (p, ctx) {
-      ownerOnly_(ctx);
-      const t = table_('Admins');
-      const row = findAdmin_(p.username);
-      if (!row || row.status !== 'pending') throw new Error('الطلب ده مش موجود');
-      row.status = p.approve ? 'active' : 'rejected';
-      update_(t, row);
-      return { username: row.username, name: row.name, phone: row.phone, status: row.status };
-    }
-  },
-
   addAdmin: {
     role: 'admin', write: true,
     fn: function (p) {
@@ -571,7 +527,6 @@ function isOwner_(admin) {
   const first = table_('Admins').rows[0];
   return !!(admin && first && first.username === admin.username);
 }
-function ownerOnly_(ctx) { if (!isOwner_(ctx.user)) throw new Error('الموافقة على الكباتن لصاحب الأكاديمية بس'); }
 function adminUser_(a) { return { username: a.username, name: a.name, owner: isOwner_(a) }; }
 
 function formUrl_() {
