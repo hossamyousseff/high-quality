@@ -14,7 +14,7 @@ const SHEETS = {
     'phone', 'parent_phone', 'group', 'join_date', 'paid_until', 'photo', 'notes', 'active', 'created_at', 'status', 'branch', 'balance'],
   Attendance: ['timestamp', 'date', 'player_id', 'player_name', 'by', 'paid', 'charged'],
   Payments: ['timestamp', 'date', 'player_id', 'player_name', 'branch', 'package', 'sessions', 'amount', 'by'],
-  Admins: ['username', 'password_hash', 'salt', 'name', 'created_at', 'phone', 'status']
+  Admins: ['username', 'password_hash', 'salt', 'name', 'created_at', 'phone', 'status', 'accounts']
 };
 
 // Session packages (EGP) per branch. Each check-in uses one session from the player's balance.
@@ -401,7 +401,8 @@ const ACTIONS = {
   // Take the reserved session(s) from a player's balance now instead of waiting 4 hours.
   chargeNow: {
     role: 'admin', write: true,
-    fn: function (p) {
+    fn: function (p, ctx) {
+      accountsOnly_(ctx);
       const row = findPlayer_(table_('Players'), p.id);
       if (!row) throw new Error('اللعيب مش موجود');
       const n = settle_(row.id, true);
@@ -413,7 +414,8 @@ const ACTIONS = {
   // Take every reserved session of a day (optionally one branch) now.
   chargeDayNow: {
     role: 'admin', write: true,
-    fn: function (p) {
+    fn: function (p, ctx) {
+      accountsOnly_(ctx);
       const date = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : today_();
       const players = table_('Players').rows;
       let n = 0;
@@ -425,9 +427,44 @@ const ACTIONS = {
     }
   },
 
+  // End-of-day money view: who attended, what they paid that day, and whether the session was taken.
+  accountsReport: {
+    role: 'admin',
+    fn: function (p, ctx) {
+      accountsOnly_(ctx);
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : today_();
+      const players = table_('Players').rows;
+      const byId = {};
+      players.forEach(function (r) { byId[r.id] = r; });
+      const inBranch = function (id) { return !p.branch || (byId[id] && byId[id].branch === p.branch); };
+      const pays = table_('Payments').rows.filter(function (x) { return x.date === date && inBranch(x.player_id); });
+      const paidBy = {};
+      pays.forEach(function (x) {
+        (paidBy[x.player_id] = paidBy[x.player_id] || []).push({ label: x.package, amount: Number(x.amount) || 0, time: x.timestamp.slice(11, 16), by: x.by });
+      });
+      const seen = {};
+      const rows = [];
+      table_('Attendance').rows.forEach(function (a) {
+        if (a.date !== date || seen[a.player_id] || !inBranch(a.player_id)) return;
+        seen[a.player_id] = true;
+        const r = byId[a.player_id] || {};
+        rows.push({ id: a.player_id, name: a.player_name, branch: r.branch || '', time: a.timestamp.slice(11, 16),
+          paid: a.paid === 'yes', charged: a.charged === 'yes', charge_at: chargeAt_(a), balance: balance_(r),
+          payments: paidBy[a.player_id] || [] });
+      });
+      // paid that day without attending
+      const others = Object.keys(paidBy).filter(function (id) { return !seen[id]; }).map(function (id) {
+        const r = byId[id] || {};
+        return { id: id, name: r.name || id, branch: r.branch || '', balance: balance_(r), payments: paidBy[id] };
+      });
+      const income = pays.reduce(function (s, x) { return s + (Number(x.amount) || 0); }, 0);
+      return { date: date, attended: rows, paid_only: others, income: income, payments: pays.length };
+    }
+  },
+
   todayReport: {
     role: 'admin',
-    fn: function (p) {
+    fn: function (p, ctx) {
       const date = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : today_();
       const att = table_('Attendance').rows.filter(function (a) { return a.date === date; });
       const seen = {};
@@ -448,6 +485,7 @@ const ACTIONS = {
       present.splice(0, present.length, ...present.filter(function (x) { return inBranch(x.id); }));
       const pays = table_('Payments').rows.filter(function (x) { return x.date === date && (!p.branch || x.branch === p.branch); });
       const income = pays.reduce(function (sum, x) { return sum + (Number(x.amount) || 0); }, 0);
+      if (!canAccounts_(ctx.user)) return { date: date, present: present, absent: absent };
       return { date: date, present: present, absent: absent, income: income, payments: pays.length };
     }
   },
@@ -474,15 +512,40 @@ const ACTIONS = {
     }
   },
 
+  listAdmins: {
+    role: 'admin',
+    fn: function (p, ctx) {
+      ownerOnly_(ctx);
+      return table_('Admins').rows.filter(function (r) { return r.status !== 'pending' && r.status !== 'rejected'; })
+        .map(function (r) { return { username: r.username, name: r.name, owner: isOwner_(r), accounts: canAccounts_(r) }; });
+    }
+  },
+
+  setAdminAccess: {
+    role: 'admin', write: true,
+    fn: function (p, ctx) {
+      ownerOnly_(ctx);
+      const t = table_('Admins');
+      const row = findAdmin_(p.username);
+      if (!row) throw new Error('المدرب ده مش موجود');
+      if (isOwner_(row)) throw new Error('صاحب الأكاديمية بيشوف الحسابات دايماً');
+      row.accounts = p.accounts ? 'yes' : 'no';
+      update_(t, row);
+      return { username: row.username, accounts: row.accounts === 'yes' };
+    }
+  },
+
   addAdmin: {
     role: 'admin', write: true,
-    fn: function (p) {
+    fn: function (p, ctx) {
+      ownerOnly_(ctx);
       const username = clean_(p.username);
       if (!username || !p.password || String(p.password).length < 6) throw new Error('اكتب اسم مستخدم وكلمة سر 6 حروف على الأقل');
       if (findAdmin_(username)) throw new Error('اسم المستخدم ده موجود');
       if (/^HQ-\d+$/i.test(username)) throw new Error('اسم المستخدم ماينفعش يبدأ بـ HQ-');
       const salt = Utilities.getUuid();
-      append_('Admins', { username: username, password_hash: hash_(p.password, salt), salt: salt, name: clean_(p.name) || username, created_at: now_() });
+      append_('Admins', { username: username, password_hash: hash_(p.password, salt), salt: salt, name: clean_(p.name) || username, created_at: now_(),
+        status: 'active', accounts: p.accounts ? 'yes' : 'no' });
       return { username: username };
     }
   },
@@ -642,7 +705,11 @@ function isOwner_(admin) {
   const first = table_('Admins').rows[0];
   return !!(admin && first && first.username === admin.username);
 }
-function adminUser_(a) { return { username: a.username, name: a.name, owner: isOwner_(a) }; }
+function adminUser_(a) { return { username: a.username, name: a.name, owner: isOwner_(a), accounts: canAccounts_(a) }; }
+/** Who may see money and deduct sessions: the owner, and coaches given the "accounts" permission. */
+function canAccounts_(a) { return isOwner_(a) || a.accounts === 'yes'; }
+function accountsOnly_(ctx) { if (!canAccounts_(ctx.user)) throw new Error('مش مسموح لك تشوف الحسابات'); }
+function ownerOnly_(ctx) { if (!isOwner_(ctx.user)) throw new Error('الصلاحية دي لصاحب الأكاديمية بس'); }
 
 function formUrl_() {
   const id = PropertiesService.getScriptProperties().getProperty('FORM_ID');

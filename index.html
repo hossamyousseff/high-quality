@@ -76,6 +76,9 @@
   .langsw.sm button.on{background:#fff;color:var(--brand2)}
   @media print{.langsw{display:none}}
   a.btn{text-decoration:none}
+  .reqrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eee;flex-wrap:wrap}
+  label.check{display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:700;cursor:pointer}
+  label.check input{width:20px;height:20px;margin:0;accent-color:var(--brand)}
   .pkgh{width:100%;font-weight:800;margin:8px 0 6px;text-align:start}
   .signup{margin-top:16px;padding-top:14px;border-top:1px solid #eee}
   .auth .hero .logo{width:140px;height:140px;margin:0 auto 10px;display:block;box-shadow:0 0 0 4px var(--brand),0 8px 24px rgba(242,107,29,.25)}
@@ -354,7 +357,8 @@ function enter() {
   $('#topbar').classList.remove('hidden');
   $('#whoami').textContent = S.role === 'admin' ? 'المدرب: ' + (S.user.name || S.user.username) : S.user.name;
   if (S.role === 'admin') {
-    const tabs = [['scan', 'سكان'], ['today', 'النهارده'], ['players', 'اللعيبة'], ['absent', 'الغياب'], ['settings', 'الإعدادات']];
+    const tabs = [['scan', 'سكان'], ['today', 'النهارده'], ['players', 'اللعيبة'], ['absent', 'الغياب']]
+      .concat(S.user.accounts ? [['accounts', 'الحسابات']] : []).concat([['settings', 'الإعدادات']]);
     $('#tabs').innerHTML = tabs.map(t => `<button data-t="${t[0]}">${t[1]}</button>`).join('');
     $('#tabs').classList.remove('hidden');
     $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.t));
@@ -372,13 +376,13 @@ function go(tab) {
   S.tab = tab;
   $('#tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
   renderBranchBar();
-  ({ scan: renderScan, today: renderToday, players: renderPlayers, absent: renderAbsent, settings: renderSettings })[tab]();
+  ({ scan: renderScan, today: renderToday, players: renderPlayers, absent: renderAbsent, settings: renderSettings, accounts: renderAccounts })[tab]();
 }
 
 /* ======================= branches ======================= */
 function renderBranchBar() {
   const bar = $('#branchBar');
-  const show = S.role === 'admin' && ['today', 'players', 'absent'].includes(S.tab);
+  const show = S.role === 'admin' && ['today', 'players', 'absent', 'accounts'].includes(S.tab);
   bar.classList.toggle('hidden', !show);
   if (!show) return;
   bar.innerHTML = [['', 'كل الفروع']].concat(BRANCHES.map(b => [b, b]))
@@ -540,12 +544,53 @@ function payState(a) {
 async function chargeDay(date, btn) {
   if (!confirm('هتتخصم حصة من رصيد كل اللي دفعوا ولسه ماتخصمش منهم. تكمل؟')) return;
   busy(btn, true);
-  try { const r = await call('chargeDayNow', { date: date, branch: S.branch }); toast(`اتخصم ${r.charged} حصة ✅`); renderToday(date); }
+  try { const r = await call('chargeDayNow', { date: date, branch: S.branch }); toast(`اتخصم ${r.charged} حصة ✅`); renderAccounts(date); }
   catch (e) { toast(e.message); busy(btn, false); }
 }
 async function chargeNow(btn) {
   busy(btn, true);
   try { const r = await call('chargeNow', { id: S.current.id }); toast(`اتخصمت — الرصيد ${r.balance}`); openPlayer(S.current.id); }
+  catch (e) { toast(e.message); busy(btn, false); }
+}
+
+/* ======================= accounts ======================= */
+async function renderAccounts(date) {
+  $('#app').innerHTML = `<div class="card muted">جاري التحميل…</div>`;
+  try {
+    const r = await call('accountsReport', { date: date || '', branch: S.branch });
+    const paid = r.attended.filter(x => x.paid), unpaid = r.attended.filter(x => !x.paid);
+    const pending = paid.filter(x => !x.charged);
+    const money = list => list.map(x => `${esc(x.label)} <b>${x.amount} ج</b>`).join(' + ');
+    const row = x => `
+      <div class="item">
+        <div class="avatar sm" onclick="openPlayer('${esc(x.id)}')">${esc(initials(x.name))}</div>
+        <div class="info" onclick="openPlayer('${esc(x.id)}')"><b>${esc(x.name)}</b>
+          <span class="muted" style="display:block">${esc(x.id)}${!S.branch && x.branch ? ' · 📍 ' + esc(x.branch) : ''}${x.time ? ' · 🕒 ' + esc(x.time) : ''}</span>
+          <span style="display:block;font-size:13px;margin-top:2px">${x.payments.length ? '💳 دفع النهارده: ' + money(x.payments) : '<span class="muted">مادفعش فلوس النهارده</span>'}</span>
+          <span class="muted" style="display:block;font-size:12px">الرصيد: ${x.balance}</span></div>
+        <div class="side">${x.paid === undefined ? '' : payState(x)}
+          ${x.paid && !x.charged ? `<br><button class="btn gold sm" style="margin-top:6px" onclick="chargeOne('${esc(x.id)}','${r.date}',this)">➖ اخصم</button>` : ''}
+          ${x.paid === false ? `<br><button class="btn light sm" style="margin-top:6px" onclick="openPlayer('${esc(x.id)}')">💳 شحن</button>` : ''}</div>
+      </div>`;
+    $('#app').innerHTML = `
+      <div class="card">
+        <div class="row"><h2 class="grow" style="margin:0">💵 حسابات يوم ${dayName(r.date)}${S.branch ? ' · ' + esc(S.branch) : ''}</h2>
+          <input type="date" value="${r.date}" style="width:auto" onchange="renderAccounts(this.value)"></div>
+        <div class="stats" style="margin-top:12px">
+          <div class="stat"><b style="color:var(--brand)">${r.income}<small style="font-size:12px"> ج</small></b><span>اتحصّل (${r.payments} دفعة)</span></div>
+          <div class="stat"><b style="color:var(--ok)">${paid.length}</b><span>حضروا ودفعوا</span></div>
+          <div class="stat"><b style="color:var(--bad)">${unpaid.length}</b><span>حضروا ومادفعوش</span></div>
+        </div>
+        ${pending.length ? `<button class="btn gold block" style="margin-top:12px" onclick="chargeDay('${r.date}', this)">➖ اخصم حصص الكل (${pending.length})</button>` : (paid.length ? '<div class="muted" style="margin-top:10px">✔ كل الحصص اتخصمت</div>' : '')}
+      </div>
+      <div class="card"><h3>💰 حضروا ودفعوا (${paid.length})</h3><div class="list">${paid.map(row).join('') || '<div class="muted">مفيش</div>'}</div></div>
+      <div class="card"><h3>❌ حضروا ومادفعوش (${unpaid.length})</h3><div class="list">${unpaid.map(row).join('') || '<div class="muted">الكل دفع 👏</div>'}</div></div>
+      ${r.paid_only.length ? `<div class="card"><h3>💳 دفعوا من غير ما يحضروا (${r.paid_only.length})</h3><div class="list">${r.paid_only.map(row).join('')}</div></div>` : ''}`;
+  } catch (e) { $('#app').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+}
+async function chargeOne(id, date, btn) {
+  busy(btn, true);
+  try { const r = await call('chargeNow', { id: id }); toast(`اتخصمت — الرصيد ${r.balance}`); renderAccounts(date); }
   catch (e) { toast(e.message); busy(btn, false); }
 }
 
@@ -560,10 +605,9 @@ async function renderToday(date) {
         <div class="stats" style="margin-top:12px">
           <div class="stat"><b style="color:var(--ok)">${r.present.length}</b><span>حضروا</span></div>
           <div class="stat"><b style="color:var(--bad)">${r.absent.length}</b><span>غابوا</span></div>
-          <div class="stat"><b style="color:var(--brand)">${r.income || 0}<small style="font-size:12px"> ج</small></b><span>اتحصّل (${r.payments || 0} دفعة)</span></div>
+          ${r.income !== undefined ? `<div class="stat"><b style="color:var(--brand)">${r.income || 0}<small style="font-size:12px"> ج</small></b><span>اتحصّل (${r.payments || 0} دفعة)</span></div>` : ''}
         </div>
         <div class="muted" style="margin-top:10px">💰 ${r.present.filter(x => x.paid).length} دافعين · ❌ ${r.present.filter(x => !x.paid).length} مادفعوش</div>
-        ${r.present.some(x => x.paid && !x.charged) ? `<button class="btn light block" style="margin-top:10px" onclick="chargeDay('${r.date}', this)">➖ اخصم حصص اليوم ده دلوقتي (${r.present.filter(x => x.paid && !x.charged).length})</button>` : ''}
       </div>
       <div class="card"><h3>✅ حضروا</h3><div class="list">${r.present.map(p => `
         <div class="item" onclick="openPlayer('${esc(p.id)}')"><div class="avatar sm">${esc(initials(p.name))}</div>
@@ -655,7 +699,7 @@ function playerView(p, admin) {
       <button class="btn red sm" onclick="toggleActive()">${p.active ? '⛔ إيقاف الحساب' : '✅ تفعيل الحساب'}</button>
     </div>` : ''}
     ${p.payments && p.payments.length ? `<h3 style="margin-top:16px">المدفوعات</h3><div class="dates">${p.payments.map(x => `<span style="background:var(--okbg);color:var(--ok)">💳 ${esc(x.label)} · ${x.amount} ج · ${fmtDate(x.t.slice(0, 10))}</span>`).join('')}</div>` : ''}
-    ${admin && p.pending && p.pending.length ? `<div class="result duplicate" style="margin-top:12px;display:block">⏳ فيه ${p.pending.length} حصة محجوزة هتتخصم من رصيده الساعة ${esc(p.pending[0])}
+    ${admin && S.user.accounts && p.pending && p.pending.length ? `<div class="result duplicate" style="margin-top:12px;display:block">⏳ فيه ${p.pending.length} حصة محجوزة هتتخصم من رصيده الساعة ${esc(p.pending[0])}
       <div style="height:8px"></div><button class="btn light block" onclick="chargeNow(this)">➖ اخصمها دلوقتي</button></div>` : ''}
     <h3 style="margin-top:16px">تواريخ الحضور (${p.attendance.length})
       ${p.unpaid_count ? `<span class="chip bad">${p.unpaid_count} تمرينة من غير دفع</span>` : ''}</h3>
@@ -812,18 +856,36 @@ async function renderAbsent(days) {
 }
 
 /* ======================= settings ======================= */
+function loadAdmins() {
+  call('listAdmins').then(list => {
+    const box = $('#adminList'); if (!box) return;
+    box.innerHTML = list.map(a => `<div class="reqrow">
+      <div><b>${esc(a.name)}</b> <span class="muted" dir="ltr">@${esc(a.username)}</span>${a.owner ? ' <span class="chip ok">صاحب الأكاديمية</span>' : ''}</div>
+      ${a.owner ? '<span class="muted">💵 بيشوف الحسابات</span>' : `<label class="check" style="margin:0"><input type="checkbox" ${a.accounts ? 'checked' : ''} onchange="setAccess('${esc(a.username)}', this)"> 💵 يشوف الحسابات</label>`}
+    </div>`).join('');
+  }).catch(e => { if ($('#adminList')) $('#adminList').textContent = e.message; });
+}
+async function setAccess(username, box) {
+  box.disabled = true;
+  try { const r = await call('setAdminAccess', { username: username, accounts: box.checked }); toast(r.accounts ? 'بقى يشوف الحسابات ✅' : 'اتشالت منه الحسابات'); }
+  catch (e) { toast(e.message); box.checked = !box.checked; }
+  box.disabled = false;
+}
+
 function renderSettings() {
   $('#app').innerHTML = `
     <div class="card"><h2>📝 فورم تسجيل اللعيبة</h2>
       <p class="muted" style="margin-top:0">ابعت اللينك ده لأي لعيب جديد. أول ما يملاه هيظهر عندك في "اللعيبة" بعلامة 🆕.</p>
       <div id="formBox" class="muted">جاري التحميل…</div></div>
-    <div class="card"><h2>إضافة مدرب / مدير</h2>
+    ${S.user.owner ? `<div class="card"><h2>إضافة مدرب / مدير</h2>
       <form id="adminForm">
         <label>الاسم</label><input name="name">
-        <label>اسم المستخدم (بالإنجليزي)</label><input name="username" required>
-        <label>كلمة السر (6 حروف على الأقل)</label><input name="password" type="password" minlength="6" required>
+        <label>اسم المستخدم (بالإنجليزي)</label><input name="username" dir="ltr" required>
+        <label>كلمة السر (6 حروف على الأقل)</label><input name="password" minlength="6" dir="ltr" required>
+        <label class="check"><input type="checkbox" name="accounts"> 💵 يشوف الحسابات (الفلوس والخصم)</label>
         <div style="height:12px"></div><button class="btn gold">إضافة</button>
       </form></div>
+    <div class="card"><h2>👥 المدربين والصلاحيات</h2><div id="adminList" class="muted">جاري التحميل…</div></div>` : ''}
     <div class="card"><h2>تغيير كلمة السر بتاعتي</h2>
       <form id="pwForm">
         <label>كلمة السر الحالية</label><input name="old" type="password" required>
@@ -840,11 +902,12 @@ function renderSettings() {
         <a class="btn green grow" target="_blank" href="https://wa.me/?text=${encodeURIComponent(msg)}">📲 ابعته واتساب</a>
         <a class="btn light grow" target="_blank" href="${esc(f.url)}">افتح الفورم</a></div>`;
   }).catch(e => { if ($('#formBox')) $('#formBox').textContent = e.message; });
-  $('#adminForm').onsubmit = async function (ev) {
+  if ($('#adminForm')) $('#adminForm').onsubmit = async function (ev) {
     ev.preventDefault(); const btn = this.querySelector('button'); busy(btn, true);
-    try { await call('addAdmin', Object.fromEntries(new FormData(this).entries())); toast('اتضاف'); this.reset(); }
+    try { await call('addAdmin', Object.fromEntries(new FormData(this).entries())); toast('اتضاف'); this.reset(); loadAdmins(); }
     catch (e) { toast(e.message); } busy(btn, false);
   };
+  if (S.user.owner) loadAdmins();
   $('#pwForm').onsubmit = async function (ev) {
     ev.preventDefault(); const btn = this.querySelector('button'); busy(btn, true);
     try { const r = await call('changeMyPassword', Object.fromEntries(new FormData(this).entries())); saveSession(r); toast('اتغيرت'); this.reset(); }
