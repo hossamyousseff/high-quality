@@ -76,6 +76,7 @@
   .langsw.sm button.on{background:#fff;color:var(--brand2)}
   @media print{.langsw{display:none}}
   a.btn{text-decoration:none}
+  .pkgh{width:100%;font-weight:800;margin:8px 0 6px;text-align:start}
   .signup{margin-top:16px;padding-top:14px;border-top:1px solid #eee}
   .auth .hero .logo{width:140px;height:140px;margin:0 auto 10px;display:block;box-shadow:0 0 0 4px var(--brand),0 8px 24px rgba(242,107,29,.25)}
   .auth .hero h1{margin:0;font-size:24px}
@@ -231,8 +232,15 @@ function subChip(p) {
   if (p.balance > 0) return `<span class="chip ok">💰 رصيد ${p.balance} ${p.balance === 1 ? 'تمرينة' : 'تمرينات'}</span>`;
   return `<span class="chip bad">مفيش رصيد</span>`;
 }
-function pkgButtons(id, handler) {
-  return (S.info.packages || []).map(k => `<button class="btn gold grow" onclick="${handler}('${esc(id)}',${k.sessions},this)">${esc(k.label)}<br><small style="opacity:.85">${k.price} ج</small></button>`).join('');
+function pkgButtons(p, handler) {
+  const list = (S.info.packages || []).filter(k => !p.branch || !k.branches || k.branches.includes(p.branch));
+  const btn = (k, text) => `<button class="btn gold grow" onclick="${handler}('${esc(p.id)}','${esc(k.key || k.sessions)}',this)">${esc(text)}<br><small style="opacity:.85">${k.price} ج</small></button>`;
+  const prog = list.filter(k => String(k.key || '').startsWith('p'));
+  const volley = list.filter(k => !prog.includes(k));
+  let html = '';
+  if (volley.length) html += `${prog.length ? '<div class="pkgh">🏐 تمرين فولي</div>' : ''}<div class="row" style="width:100%">${volley.map(k => btn(k, k.label)).join('')}</div>`;
+  if (prog.length) html += `<div class="pkgh">💪 برنامج فيتنس + فولي</div><div class="row" style="width:100%">${prog.map(k => btn(k, k.sessions === 1 ? 'حصة' : k.sessions + ' حصص')).join('')}</div>`;
+  return html;
 }
 function toast(msg) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
@@ -480,13 +488,13 @@ function payBanner(p, paidNow) {
   return `<div class="result error" style="display:block;text-align:center;padding:14px">
     <div style="font-size:24px;font-weight:800;color:var(--bad)">❌ مادفعش</div>
     <div>مفيش رصيد تمرينات. اختار الباقة اللي دفعها:</div>
-    <div class="row" style="margin-top:10px">${pkgButtons(p.id, 'scanPay')}</div></div>`;
+    <div style="margin-top:10px">${pkgButtons(p, 'scanPay')}</div></div>`;
 }
 
-async function scanPay(id, sessions, btn) {
+async function scanPay(id, key, btn) {
   busy(btn, true);
   try {
-    const r = await call('addPackage', { id: id, sessions: sessions });
+    const r = await call('addPackage', { id: id, key: key });
     beep(true);
     $('#payBox').innerHTML = payBanner({ id: id, balance: r.balance }, r.paid_now);
     toast(`اتسجل ${r.label} (${r.amount} ج) ✅`);
@@ -715,12 +723,12 @@ function renewSub() {
   const p = S.current;
   openModal(`<h2>شحن باقة لـ ${esc(p.name)}</h2>
     <p class="muted" style="margin-top:0">الرصيد الحالي: ${p.balance} ${p.balance === 1 ? 'تمرينة' : 'تمرينات'}${p.unpaid_count ? ' · عليه ' + p.unpaid_count + ' تمرينة من غير دفع (هتتخصم من الباقة الأول)' : ''}</p>
-    <div class="row">${pkgButtons(p.id, 'doRenew')}</div>
+    <div>${pkgButtons(p, 'doRenew')}</div>
     <div style="height:10px"></div><button class="btn light block" onclick="openPlayer('${esc(p.id)}')">رجوع</button>`);
 }
-async function doRenew(id, sessions, btn) {
+async function doRenew(id, key, btn) {
   busy(btn, true);
-  try { const r = await call('addPackage', { id: id, sessions: sessions }); toast(`اتسجل ${r.label} (${r.amount} ج) — الرصيد ${r.balance}`); openPlayer(id); }
+  try { const r = await call('addPackage', { id: id, key: key }); toast(`اتسجل ${r.label} (${r.amount} ج) — الرصيد ${r.balance}`); openPlayer(id); }
   catch (e) { toast(e.message); busy(btn, false); }
 }
 

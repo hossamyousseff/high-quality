@@ -42,6 +42,12 @@
     'لسه بيتحدد': 'Not decided yet', 'المركز مش متحدد': 'Position not set',
     'مصر الجديدة': 'Heliopolis', 'المنيل': 'El Manial', 'مدينة نصر': 'Nasr City', 'كل الفروع': 'All branches',
     '4 تمرينات': '4 sessions', '8 تمرينات': '8 sessions',
+    'برنامج فيتنس + فولي': 'Fitness + volley program',
+    'تمرين فولي': 'Volleyball training',
+    '8 حصص': '8 classes', 'حصة': '1 class',
+    'برنامج فيتنس + فولي (حصة)': 'Fitness + volley program (1 class)',
+    'برنامج فيتنس + فولي (8 حصص)': 'Fitness + volley program (8 classes)',
+    'الباقة دي مش موجودة في فرع اللعيب': 'This package isn\'t available in the player\'s branch',
 
     // ---- long sentences ----
     'املا بياناتك، والطلب هيروح لصاحب الأكاديمية. أول ما يوافق تقدر تدخل بنفس اسم المستخدم وكلمة السر.': 'Fill in your details and the request goes to the academy owner. Once approved, log in with the same username and password.',

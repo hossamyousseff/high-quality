@@ -17,12 +17,21 @@ const SHEETS = {
   Admins: ['username', 'password_hash', 'salt', 'name', 'created_at', 'phone', 'status']
 };
 
-// Session packages (EGP). Each check-in uses one session from the player's balance.
+// Session packages (EGP) per branch. Each check-in uses one session from the player's balance.
+// "branches" = where the package is sold.
 const PACKAGES = [
-  { sessions: 1, price: 185, label: 'تمرينة' },
-  { sessions: 4, price: 600, label: '4 تمرينات' },
-  { sessions: 8, price: 1150, label: '8 تمرينات' }
+  { key: 'v1', sessions: 1, price: 185, label: 'تمرينة', branches: ['مصر الجديدة', 'المنيل'] },
+  { key: 'v4', sessions: 4, price: 600, label: '4 تمرينات', branches: ['مصر الجديدة', 'المنيل'] },
+  { key: 'v8', sessions: 8, price: 1150, label: '8 تمرينات', branches: ['مصر الجديدة', 'المنيل'] },
+  { key: 'p1', sessions: 1, price: 250, label: 'برنامج فيتنس + فولي (حصة)', branches: ['مصر الجديدة', 'المنيل'] },
+  { key: 'p8', sessions: 8, price: 1650, label: 'برنامج فيتنس + فولي (8 حصص)', branches: ['مصر الجديدة', 'المنيل'] },
+  { key: 'n1', sessions: 1, price: 200, label: 'تمرينة', branches: ['مدينة نصر'] }
 ];
+
+/** Packages a player can buy: those of their branch (all of them if no branch is set). */
+function packagesFor_(branch) {
+  return PACKAGES.filter(function (k) { return !branch || k.branches.indexOf(branch) >= 0; });
+}
 
 const BRANCHES = ['مصر الجديدة', 'المنيل', 'مدينة نصر'];
 
@@ -322,11 +331,11 @@ const ACTIONS = {
   addPackage: {
     role: 'admin', write: true,
     fn: function (p, ctx) {
-      const pkg = PACKAGES.filter(function (k) { return k.sessions === Number(p.sessions); })[0];
-      if (!pkg) throw new Error('الباقة دي مش موجودة');
       const t = table_('Players');
       const row = findPlayer_(t, p.id);
       if (!row) throw new Error('اللعيب مش موجود');
+      const pkg = packagesFor_(row.branch).filter(function (k) { return k.key === p.key; })[0];
+      if (!pkg) throw new Error('الباقة دي مش موجودة في فرع اللعيب');
       append_('Payments', { timestamp: now_(), date: today_(), player_id: row.id, player_name: row.name, branch: row.branch,
         package: pkg.label, sessions: pkg.sessions, amount: pkg.price, by: ctx.user.username });
       let balance = balance_(row) + pkg.sessions;
