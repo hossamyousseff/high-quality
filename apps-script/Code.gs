@@ -45,28 +45,59 @@ const FORM_MAP = {
 };
 const FORM_POSITIONS = ['ضارب (Outside)', 'معد (Setter)', 'بلوكر (Middle)', 'ضارب مقابل (Opposite)', 'ليبرو (Libero)', 'لسه بيتحدد'];
 
+// The "High Quality" Google Form the user already created (Drive → Forms)
+const EXISTING_FORM_ID = '1_Z_2SlLmBB_7Sv0huyQJoObiLt5DfouHej8XmmsiaiE';
+
+// Recognise a question by words in its title, so questions the user wrote themselves map too
+function fieldForTitle_(title) {
+  const t = String(title || '');
+  if (FORM_MAP[t]) return FORM_MAP[t];
+  if (/ولي|والد|الأب|الام|الأم|parent/i.test(t)) return 'parent_phone';
+  if (/موبايل|تليفون|هاتف|واتس|رقم ت|phone/i.test(t)) return 'phone';
+  if (/ميلاد|birth/i.test(t)) return 'birthdate';
+  if (/مركز|position/i.test(t)) return 'position';
+  if (/قميص|jersey/i.test(t)) return 'jersey';
+  if (/طول|height/i.test(t)) return 'height';
+  if (/مجموع|السن|group/i.test(t)) return 'group';
+  if (/ملاحظ|إصاب|اصاب|notes/i.test(t)) return 'notes';
+  if (/اسم|name/i.test(t)) return 'name';
+  return '';
+}
+
 function ensureForm_() {
   const props = PropertiesService.getScriptProperties();
-  const existing = props.getProperty('FORM_ID');
-  if (existing) {
-    try { return FormApp.openById(existing); } catch (e) { /* deleted → make a new one */ }
-  }
-  const form = FormApp.create('High Quality — تسجيل لعيب جديد');
-  form.setDescription('أكاديمية High Quality للكرة الطائرة 🏐\nاملا بياناتك، وإدارة الأكاديمية هتبعتلك الـ ID وكلمة السر على واتساب.')
-    .setConfirmationMessage('اتسجلت ✅ إدارة الأكاديمية هتبعتلك الـ ID وكلمة السر على واتساب قريب.')
+  let form = null;
+  [props.getProperty('FORM_ID'), EXISTING_FORM_ID].some(function (id) {
+    if (!id) return false;
+    try { form = FormApp.openById(id); return true; } catch (e) { return false; }
+  });
+  if (!form) form = FormApp.create('High Quality');
+
+  form.setTitle('High Quality — تسجيل لعيب جديد')
+    .setDescription('أكاديمية High Quality للكرة الطائرة 🏐\nاملا بياناتك، وإدارة الأكاديمية هتبعتلك الـ ID وكلمة السر على واتساب.')
+    .setConfirmationMessage('اتسجلت ✅ إدارة الأكاديمية هتبعتلك الـ ID وكلمة السر على واتساب قريب.\nموقع الأكاديمية: ' + SITE_URL)
     .setAllowResponseEdits(false)
     .setShowLinkToRespondAgain(false);
+
+  // add only the questions the form doesn't already have
+  const have = {};
+  form.getItems().forEach(function (it) { const f = fieldForTitle_(it.getTitle()); if (f) have[f] = true; });
   const phoneRule = FormApp.createTextValidation().setHelpText('اكتب رقم موبايل صحيح (11 رقم)')
     .requireTextMatchesPattern('^\\+?[0-9 ]{10,15}$').build();
-  form.addTextItem().setTitle('الاسم بالكامل').setRequired(true);
-  form.addDateItem().setTitle('تاريخ الميلاد').setRequired(true);
-  form.addMultipleChoiceItem().setTitle('المركز').setChoiceValues(FORM_POSITIONS).setRequired(true);
-  form.addTextItem().setTitle('رقم القميص المفضل');
-  form.addTextItem().setTitle('الطول (سم)');
-  form.addTextItem().setTitle('رقم موبايل اللعيب (واتساب)').setValidation(phoneRule);
-  form.addTextItem().setTitle('رقم موبايل ولي الأمر').setRequired(true).setValidation(phoneRule);
-  form.addTextItem().setTitle('المجموعة / السن').setHelpText('مثال: تحت 14');
-  form.addParagraphTextItem().setTitle('ملاحظات (إصابات، أمراض، أي حاجة نعرفها)');
+  if (!have.name) form.addTextItem().setTitle('الاسم بالكامل').setRequired(true);
+  if (!have.birthdate) form.addDateItem().setTitle('تاريخ الميلاد').setRequired(true);
+  if (!have.position) form.addMultipleChoiceItem().setTitle('المركز').setChoiceValues(FORM_POSITIONS).setRequired(true);
+  if (!have.jersey) form.addTextItem().setTitle('رقم القميص المفضل');
+  if (!have.height) form.addTextItem().setTitle('الطول (سم)');
+  if (!have.phone) form.addTextItem().setTitle('رقم موبايل اللعيب (واتساب)').setValidation(phoneRule);
+  if (!have.parent_phone) form.addTextItem().setTitle('رقم موبايل ولي الأمر').setRequired(true).setValidation(phoneRule);
+  if (!have.group) form.addTextItem().setTitle('المجموعة / السن').setHelpText('مثال: تحت 14');
+  if (!have.notes) form.addParagraphTextItem().setTitle('ملاحظات (إصابات، أمراض، أي حاجة نعرفها)');
+
+  // exactly one submit trigger
+  ScriptApp.getProjectTriggers().forEach(function (tr) {
+    if (tr.getHandlerFunction() === 'onPlayerForm') ScriptApp.deleteTrigger(tr);
+  });
   ScriptApp.newTrigger('onPlayerForm').forForm(form).onFormSubmit().create();
   props.setProperty('FORM_ID', form.getId());
   return form;
@@ -80,8 +111,8 @@ function onPlayerForm(e) {
     ensureSheets_();
     const data = {};
     e.response.getItemResponses().forEach(function (ir) {
-      const field = FORM_MAP[ir.getItem().getTitle()];
-      if (field) data[field] = ir.getResponse();
+      const field = fieldForTitle_(ir.getItem().getTitle());
+      if (field && !data[field]) data[field] = ir.getResponse();
     });
     createPlayerRow_(data, 'new');
   } finally {
