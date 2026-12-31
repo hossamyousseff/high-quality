@@ -102,6 +102,8 @@
     'مش متحدد': 'Not set',
     'اختار طريقة الدفع: كاش أو انستا باي أو محفظة': 'Choose the payment method: cash, InstaPay or wallet',
 
+    'مش محفوظة (الحساب اتعمل قبل التحديث). دوس «🔑 كلمة سر جديدة» تظهر هنا': 'Not saved (account made before this update). Tap «🔑 New password» to show it here',
+
     // ---- long sentences ----
     'املا بياناتك، والطلب هيروح لصاحب الأكاديمية. أول ما يوافق تقدر تدخل بنفس اسم المستخدم وكلمة السر.': 'Fill in your details and the request goes to the academy owner. Once approved, log in with the same username and password.',
     'طلبك وصل لصاحب الأكاديمية. أول ما يوافق، ادخل بنفس اسم المستخدم وكلمة السر اللي كتبتهم.': 'Your request reached the academy owner. Once approved, log in with the username and password you chose.',

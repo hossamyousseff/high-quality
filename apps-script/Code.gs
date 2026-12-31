@@ -11,7 +11,7 @@ const TOKEN_DAYS = 60;
 
 const SHEETS = {
   Players: ['id', 'password_hash', 'salt', 'name', 'birthdate', 'position', 'jersey', 'height',
-    'phone', 'parent_phone', 'group', 'join_date', 'paid_until', 'photo', 'notes', 'active', 'created_at', 'status', 'branch', 'balance'],
+    'phone', 'parent_phone', 'group', 'join_date', 'paid_until', 'photo', 'notes', 'active', 'created_at', 'status', 'branch', 'balance', 'password'],
   Attendance: ['timestamp', 'date', 'player_id', 'player_name', 'by', 'paid', 'charged'],
   Payments: ['timestamp', 'date', 'player_id', 'player_name', 'branch', 'package', 'sessions', 'amount', 'by', 'method'],
   Admins: ['username', 'password_hash', 'salt', 'name', 'created_at', 'phone', 'status', 'accounts']
@@ -166,7 +166,7 @@ function createPlayerRow_(p, status) {
   const password = clean_(p.password) || randomPassword_();
   if (password.length < 4) throw new Error('كلمة السر لازم تبقى 4 حروف على الأقل');
   const salt = Utilities.getUuid();
-  const row = { id: id, password_hash: hash_(password, salt), salt: salt, active: 'yes', created_at: now_(), status: status || '' };
+  const row = { id: id, password_hash: hash_(password, salt), salt: salt, password: password, active: 'yes', created_at: now_(), status: status || '' };
   PLAYER_FIELDS.forEach(function (f) { row[f] = clean_(p[f]); });
   if (!row.join_date) row.join_date = today_();
   row.photo = checkPhoto_(p.photo);
@@ -286,7 +286,16 @@ const ACTIONS = {
 
   playerDetail: {
     role: 'admin',
-    fn: function (p) { return playerDetail_(p.id); }
+    fn: function (p, ctx) {
+      const v = playerDetail_(p.id);
+      // the player's login password, only for coaches allowed to see accounts
+      if (canAccounts_(ctx.user)) {
+        const row = findPlayer_(table_('Players'), p.id);
+        v.password = (row && row.password) || '';
+        v.can_see_password = true;
+      }
+      return v;
+    }
   },
 
   createPlayer: {
@@ -324,6 +333,7 @@ const ACTIONS = {
       const password = clean_(p.password) || randomPassword_();
       row.salt = Utilities.getUuid();
       row.password_hash = hash_(password, row.salt);
+      row.password = password; // shown to coaches with accounts access
       row.status = ''; // credentials sent → no longer "new"
       update_(t, row);
       return { id: row.id, name: row.name, password: password, phone: row.phone || row.parent_phone };

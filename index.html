@@ -78,6 +78,11 @@
   a.btn{text-decoration:none}
   .prices{display:grid;gap:8px}
   .methods{display:grid;gap:10px}
+  .cred{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
+  .cred div{background:var(--brandbg);border:1.5px dashed var(--brand);border-radius:12px;padding:8px 10px}
+  .cred span{display:block;font-size:12px;color:var(--muted)}
+  .cred b{font-size:18px;color:var(--ink);user-select:all}
+  .cred small{font-size:12px;color:var(--muted)}
   .methods .btn{font-size:19px;padding:14px}
   .methsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
   .methsum div{background:var(--brandbg);border-radius:12px;padding:8px;text-align:center}
@@ -600,7 +605,7 @@ async function renderAccounts(date) {
           <div class="stat"><b style="color:var(--ok)">${paid.length}</b><span>حضروا ودفعوا</span></div>
           <div class="stat"><b style="color:var(--bad)">${unpaid.length}</b><span>حضروا ومادفعوش</span></div>
         </div>
-        ${r.payments ? `<div class="methsum">${METHODS.map(m => `<div><span>${m[1]} ${m[2]}</span><b>${bm[m[0]] || 0} ج</b></div>`).join('')}${bm.unknown ? `<div><span>❔ مش متحدد</span><b>${bm.unknown} ج</b></div>` : ''}</div>` : ''}
+        ${r.payments ? `<div class="methsum">${METHODS.map(m => `<div><span>${m[1]} ${m[2]}</span><b>${bm[m[0]] || 0} ج</b></div>`).join('')}</div>` : ''}
         ${pending.length ? `<button class="btn gold block" style="margin-top:12px" onclick="chargeDay('${r.date}', this)">➖ اخصم حصص الكل (${pending.length})</button>` : (paid.length ? '<div class="muted" style="margin-top:10px">✔ كل الحصص اتخصمت</div>' : '')}
       </div>
       <div class="card"><h3>💰 حضروا ودفعوا (${paid.length})</h3><div class="list">${paid.map(row).join('') || '<div class="muted">مفيش</div>'}</div></div>
@@ -693,6 +698,7 @@ function playerView(p, admin) {
       <div class="stat"><b>${p.month_count}</b><span>الشهر ده</span></div>
       <div class="stat"><b style="font-size:15px;line-height:28px">${p.last ? fmtDate(p.last.slice(0, 10)) : '—'}</b><span>آخر حضور</span></div>
     </div>
+    ${admin && p.can_see_password ? `<div class="cred"><div><span>الـ ID</span><b dir="ltr">${esc(p.id)}</b></div><div><span>كلمة السر</span>${p.password ? `<b dir="ltr">${esc(p.password)}</b>` : `<small>مش محفوظة (الحساب اتعمل قبل التحديث). دوس «🔑 كلمة سر جديدة» تظهر هنا</small>`}</div></div>` : ''}
     <dl class="kv">
       <dt>الفرع</dt><dd>${esc(p.branch || '—')}</dd>
       <dt>المركز</dt><dd>${esc(p.position || '—')}</dd>
