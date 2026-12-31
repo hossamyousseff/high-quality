@@ -84,6 +84,7 @@ mocks.ContentService = {
 
 // Runs the real doPost() exactly like Google would, with a fresh script context per request.
 function runPost(body) {
+  if (fs.existsSync(DB_FILE)) db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); // pick up outside edits (e.g. simulated form submits)
   const ctx = vm.createContext(Object.assign({ console, Date, JSON, Math }, mocks));
   vm.runInContext(fs.readFileSync(CODE_FILE, 'utf8') + '\n;globalThis.__post = doPost;', ctx);
   return ctx.__post({ postData: { contents: body } }).getContent();

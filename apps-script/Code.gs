@@ -11,8 +11,8 @@ const TOKEN_DAYS = 60;
 
 const SHEETS = {
   Players: ['id', 'password_hash', 'salt', 'name', 'birthdate', 'position', 'jersey', 'height',
-    'phone', 'parent_phone', 'group', 'join_date', 'paid_until', 'photo', 'notes', 'active', 'created_at'],
-  Attendance: ['timestamp', 'date', 'player_id', 'player_name', 'by'],
+    'phone', 'parent_phone', 'group', 'join_date', 'paid_until', 'photo', 'notes', 'active', 'created_at', 'status'],
+  Attendance: ['timestamp', 'date', 'player_id', 'player_name', 'by', 'paid'],
   Admins: ['username', 'password_hash', 'salt', 'name', 'created_at']
 };
 
@@ -25,6 +25,84 @@ const PLAYER_FIELDS = ['name', 'birthdate', 'position', 'jersey', 'height', 'pho
 function setup() {
   ensureSheets_();
   secret_();
+  const form = ensureForm_();
+  Logger.log('Registration form: ' + form.getPublishedUrl());
+}
+
+/* ---------------- Google Form registration ---------------- */
+
+// Form question title → Players column
+const FORM_MAP = {
+  'الاسم بالكامل': 'name',
+  'تاريخ الميلاد': 'birthdate',
+  'المركز': 'position',
+  'رقم القميص المفضل': 'jersey',
+  'الطول (سم)': 'height',
+  'رقم موبايل اللعيب (واتساب)': 'phone',
+  'رقم موبايل ولي الأمر': 'parent_phone',
+  'المجموعة / السن': 'group',
+  'ملاحظات (إصابات، أمراض، أي حاجة نعرفها)': 'notes'
+};
+const FORM_POSITIONS = ['ضارب (Outside)', 'معد (Setter)', 'بلوكر (Middle)', 'ضارب مقابل (Opposite)', 'ليبرو (Libero)', 'لسه بيتحدد'];
+
+function ensureForm_() {
+  const props = PropertiesService.getScriptProperties();
+  const existing = props.getProperty('FORM_ID');
+  if (existing) {
+    try { return FormApp.openById(existing); } catch (e) { /* deleted → make a new one */ }
+  }
+  const form = FormApp.create('High Quality — تسجيل لعيب جديد');
+  form.setDescription('أكاديمية High Quality للكرة الطائرة 🏐\nاملا بياناتك، وإدارة الأكاديمية هتبعتلك الـ ID وكلمة السر على واتساب.')
+    .setConfirmationMessage('اتسجلت ✅ إدارة الأكاديمية هتبعتلك الـ ID وكلمة السر على واتساب قريب.')
+    .setAllowResponseEdits(false)
+    .setShowLinkToRespondAgain(false);
+  const phoneRule = FormApp.createTextValidation().setHelpText('اكتب رقم موبايل صحيح (11 رقم)')
+    .requireTextMatchesPattern('^\\+?[0-9 ]{10,15}$').build();
+  form.addTextItem().setTitle('الاسم بالكامل').setRequired(true);
+  form.addDateItem().setTitle('تاريخ الميلاد').setRequired(true);
+  form.addMultipleChoiceItem().setTitle('المركز').setChoiceValues(FORM_POSITIONS).setRequired(true);
+  form.addTextItem().setTitle('رقم القميص المفضل');
+  form.addTextItem().setTitle('الطول (سم)');
+  form.addTextItem().setTitle('رقم موبايل اللعيب (واتساب)').setValidation(phoneRule);
+  form.addTextItem().setTitle('رقم موبايل ولي الأمر').setRequired(true).setValidation(phoneRule);
+  form.addTextItem().setTitle('المجموعة / السن').setHelpText('مثال: تحت 14');
+  form.addParagraphTextItem().setTitle('ملاحظات (إصابات، أمراض، أي حاجة نعرفها)');
+  ScriptApp.newTrigger('onPlayerForm').forForm(form).onFormSubmit().create();
+  props.setProperty('FORM_ID', form.getId());
+  return form;
+}
+
+/** Trigger: every form submission becomes a new player marked "new" on the website */
+function onPlayerForm(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    ensureSheets_();
+    const data = {};
+    e.response.getItemResponses().forEach(function (ir) {
+      const field = FORM_MAP[ir.getItem().getTitle()];
+      if (field) data[field] = ir.getResponse();
+    });
+    createPlayerRow_(data, 'new');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function createPlayerRow_(p, status) {
+  const name = clean_(p.name);
+  if (!name) throw new Error('اسم اللعيب مطلوب');
+  const t = table_('Players');
+  const id = nextId_(t.rows);
+  const password = clean_(p.password) || randomPassword_();
+  if (password.length < 4) throw new Error('كلمة السر لازم تبقى 4 حروف على الأقل');
+  const salt = Utilities.getUuid();
+  const row = { id: id, password_hash: hash_(password, salt), salt: salt, active: 'yes', created_at: now_(), status: status || '' };
+  PLAYER_FIELDS.forEach(function (f) { row[f] = clean_(p[f]); });
+  if (!row.join_date) row.join_date = today_();
+  row.photo = checkPhoto_(p.photo);
+  append_('Players', row);
+  return { id: id, password: password, name: name };
 }
 
 function doGet() {
@@ -140,20 +218,15 @@ const ACTIONS = {
 
   createPlayer: {
     role: 'admin', write: true,
-    fn: function (p) {
-      const name = clean_(p.name);
-      if (!name) throw new Error('اسم اللعيب مطلوب');
-      const t = table_('Players');
-      const id = nextId_(t.rows);
-      const password = clean_(p.password) || randomPassword_();
-      if (password.length < 4) throw new Error('كلمة السر لازم تبقى 4 حروف على الأقل');
-      const salt = Utilities.getUuid();
-      const row = { id: id, password_hash: hash_(password, salt), salt: salt, active: 'yes', created_at: now_() };
-      PLAYER_FIELDS.forEach(function (f) { row[f] = clean_(p[f]); });
-      if (!row.join_date) row.join_date = today_();
-      row.photo = checkPhoto_(p.photo);
-      append_('Players', row);
-      return { id: id, password: password, name: name };
+    fn: function (p) { return createPlayerRow_(p, ''); }
+  },
+
+  formInfo: {
+    role: 'admin',
+    fn: function () {
+      const id = PropertiesService.getScriptProperties().getProperty('FORM_ID');
+      if (!id) return { url: '' };
+      try { return { url: FormApp.openById(id).getPublishedUrl() }; } catch (e) { return { url: '' }; }
     }
   },
 
@@ -180,8 +253,9 @@ const ACTIONS = {
       const password = clean_(p.password) || randomPassword_();
       row.salt = Utilities.getUuid();
       row.password_hash = hash_(password, row.salt);
+      row.status = ''; // credentials sent → no longer "new"
       update_(t, row);
-      return { id: row.id, name: row.name, password: password };
+      return { id: row.id, name: row.name, password: password, phone: row.phone || row.parent_phone };
     }
   },
 
@@ -208,7 +282,12 @@ const ACTIONS = {
       const base = row.paid_until && row.paid_until > today ? row.paid_until : today;
       row.paid_until = addMonths_(base, months);
       update_(t, row);
-      return { id: row.id, paid_until: row.paid_until };
+      // sessions he attended unpaid up to the new date are now covered
+      const at = table_('Attendance');
+      at.rows.forEach(function (a) {
+        if (a.player_id === row.id && a.paid !== 'yes' && a.date <= row.paid_until) { a.paid = 'yes'; update_(at, a); }
+      });
+      return { id: row.id, paid_until: row.paid_until, sub_status: row.paid_until >= today ? 'paid' : 'expired' };
     }
   },
 
@@ -227,7 +306,8 @@ const ACTIONS = {
       if (row.active === 'no') status = 'inactive';
       else if (already) status = 'duplicate';
       else {
-        append_('Attendance', { timestamp: now_(), date: today, player_id: row.id, player_name: row.name, by: ctx.user.username });
+        append_('Attendance', { timestamp: now_(), date: today, player_id: row.id, player_name: row.name, by: ctx.user.username,
+          paid: row.paid_until && row.paid_until >= today ? 'yes' : 'no' });
       }
       const count = att.length + (status === 'ok' ? 1 : 0);
       const v = publicPlayer_(row, null, today);
@@ -313,19 +393,21 @@ function playerDetail_(id) {
   if (!row) throw new Error('اللعيب مش موجود');
   const today = today_();
   const att = table_('Attendance').rows.filter(function (a) { return a.player_id === row.id; })
-    .map(function (a) { return a.timestamp; }).sort().reverse();
+    .map(function (a) { return { t: a.timestamp, paid: a.paid === 'yes' }; })
+    .sort(function (a, b) { return a.t < b.t ? 1 : -1; });
   const v = publicPlayer_(row, null, today);
   v.attendance = att;
   v.count = att.length;
-  v.month_count = att.filter(function (t) { return t.slice(0, 7) === today.slice(0, 7); }).length;
-  v.last = att[0] || '';
+  v.unpaid_count = att.filter(function (a) { return !a.paid; }).length;
+  v.month_count = att.filter(function (a) { return a.t.slice(0, 7) === today.slice(0, 7); }).length;
+  v.last = att.length ? att[0].t : '';
   v.qr = appUrl_() + '?p=' + encodeURIComponent(row.id);
   return v;
 }
 
 function publicPlayer_(r, stats, today) {
   const v = {};
-  ['id'].concat(PLAYER_FIELDS).concat(['photo', 'active']).forEach(function (f) { v[f] = r[f] || ''; });
+  ['id'].concat(PLAYER_FIELDS).concat(['photo', 'active', 'status']).forEach(function (f) { v[f] = r[f] || ''; });
   v.active = r.active !== 'no';
   v.sub_status = !r.paid_until ? 'none' : (r.paid_until >= today ? 'paid' : 'expired');
   if (stats) {
