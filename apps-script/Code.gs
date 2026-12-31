@@ -14,7 +14,7 @@ const SHEETS = {
     'phone', 'parent_phone', 'group', 'join_date', 'paid_until', 'photo', 'notes', 'active', 'created_at', 'status', 'branch', 'balance'],
   Attendance: ['timestamp', 'date', 'player_id', 'player_name', 'by', 'paid'],
   Payments: ['timestamp', 'date', 'player_id', 'player_name', 'branch', 'package', 'sessions', 'amount', 'by'],
-  Admins: ['username', 'password_hash', 'salt', 'name', 'created_at']
+  Admins: ['username', 'password_hash', 'salt', 'name', 'created_at', 'phone', 'status']
 };
 
 // Session packages (EGP). Each check-in uses one session from the player's balance.
@@ -194,7 +194,7 @@ function api(action, token, payload) {
 const ACTIONS = {
   info: {
     fn: function () {
-      return { academy: ACADEMY_NAME, hasAdmin: table_('Admins').rows.length > 0, appUrl: appUrl_(), packages: PACKAGES };
+      return { academy: ACADEMY_NAME, hasAdmin: table_('Admins').rows.length > 0, appUrl: appUrl_(), packages: PACKAGES, formUrl: formUrl_() };
     }
   },
 
@@ -207,7 +207,7 @@ const ACTIONS = {
       const salt = Utilities.getUuid();
       const hash = hash_(p.password, salt);
       append_('Admins', { username: username, password_hash: hash, salt: salt, name: clean_(p.name) || username, created_at: now_() });
-      return session_('admin', username, hash, { username: username, name: clean_(p.name) || username });
+      return session_('admin', username, hash, { username: username, name: clean_(p.name) || username, owner: true });
     }
   },
 
@@ -218,7 +218,9 @@ const ACTIONS = {
       if (!login || !pw) throw new Error('اكتب الـ ID وكلمة السر');
       const admin = findAdmin_(login);
       if (admin && hash_(pw, admin.salt) === admin.password_hash) {
-        return session_('admin', admin.username, admin.password_hash, { username: admin.username, name: admin.name });
+        if (admin.status === 'pending') throw new Error('طلبك لسه مستني موافقة مدير الأكاديمية ⏳');
+        if (admin.status === 'rejected') throw new Error('طلب الحساب ده اترفض. كلم إدارة الأكاديمية');
+        return session_('admin', admin.username, admin.password_hash, adminUser_(admin));
       }
       const player = findPlayer_(table_('Players'), login);
       if (player && hash_(pw, player.salt) === player.password_hash) {
@@ -233,7 +235,7 @@ const ACTIONS = {
     role: 'any',
     fn: function (p, ctx) {
       return ctx.role === 'admin'
-        ? { role: 'admin', user: { username: ctx.user.username, name: ctx.user.name } }
+        ? { role: 'admin', user: adminUser_(ctx.user) }
         : { role: 'player', user: { id: ctx.user.id, name: ctx.user.name } };
     }
   },
@@ -272,9 +274,7 @@ const ACTIONS = {
   formInfo: {
     role: 'admin',
     fn: function () {
-      const id = PropertiesService.getScriptProperties().getProperty('FORM_ID');
-      if (!id) return { url: '' };
-      try { return { url: FormApp.openById(id).getPublishedUrl() }; } catch (e) { return { url: '' }; }
+      return { url: formUrl_() };
     }
   },
 
@@ -423,6 +423,50 @@ const ACTIONS = {
     }
   },
 
+  // A new coach asks for an account from the login page; the owner approves it.
+  requestCoach: {
+    write: true,
+    fn: function (p) {
+      const username = clean_(p.username);
+      const name = clean_(p.name);
+      const phone = clean_(p.phone);
+      if (!name || !username) throw new Error('اكتب اسمك واسم المستخدم');
+      if (!/^[A-Za-z0-9._-]{3,30}$/.test(username)) throw new Error('اسم المستخدم بالإنجليزي أو أرقام بس، من غير مسافات');
+      if (/^HQ-\d+$/i.test(username)) throw new Error('اسم المستخدم ماينفعش يبدأ بـ HQ-');
+      if (!p.password || String(p.password).length < 6) throw new Error('كلمة السر 6 حروف على الأقل');
+      const t = table_('Admins');
+      const old = findAdmin_(username);
+      if (old && old.status !== 'rejected') throw new Error('اسم المستخدم ده موجود، اختار اسم تاني');
+      const salt = Utilities.getUuid();
+      const row = { username: username, password_hash: hash_(p.password, salt), salt: salt, name: name, created_at: now_(), phone: phone, status: 'pending' };
+      if (old) { Object.keys(row).forEach(function (k) { old[k] = row[k]; }); update_(t, old); }
+      else append_('Admins', row);
+      return { username: username };
+    }
+  },
+
+  coachRequests: {
+    role: 'admin',
+    fn: function (p, ctx) {
+      ownerOnly_(ctx);
+      return table_('Admins').rows.filter(function (r) { return r.status === 'pending'; })
+        .map(function (r) { return { username: r.username, name: r.name, phone: r.phone, at: r.created_at }; });
+    }
+  },
+
+  decideCoach: {
+    role: 'admin', write: true,
+    fn: function (p, ctx) {
+      ownerOnly_(ctx);
+      const t = table_('Admins');
+      const row = findAdmin_(p.username);
+      if (!row || row.status !== 'pending') throw new Error('الطلب ده مش موجود');
+      row.status = p.approve ? 'active' : 'rejected';
+      update_(t, row);
+      return { username: row.username, name: row.name, phone: row.phone, status: row.status };
+    }
+  },
+
   addAdmin: {
     role: 'admin', write: true,
     fn: function (p) {
@@ -446,7 +490,7 @@ const ACTIONS = {
       row.salt = Utilities.getUuid();
       row.password_hash = hash_(p.password, row.salt);
       update_(t, row);
-      return session_('admin', row.username, row.password_hash, { username: row.username, name: row.name });
+      return session_('admin', row.username, row.password_hash, adminUser_(row));
     }
   }
 };
@@ -522,6 +566,20 @@ function findPlayer_(t, id) {
   return t.rows.filter(function (r) { return r.id === key; })[0] || null;
 }
 
+/** The owner is the first account ever created; only they approve new coaches. */
+function isOwner_(admin) {
+  const first = table_('Admins').rows[0];
+  return !!(admin && first && first.username === admin.username);
+}
+function ownerOnly_(ctx) { if (!isOwner_(ctx.user)) throw new Error('الموافقة على الكباتن لصاحب الأكاديمية بس'); }
+function adminUser_(a) { return { username: a.username, name: a.name, owner: isOwner_(a) }; }
+
+function formUrl_() {
+  const id = PropertiesService.getScriptProperties().getProperty('FORM_ID');
+  if (!id) return '';
+  try { return FormApp.openById(id).getPublishedUrl(); } catch (e) { return ''; }
+}
+
 function findAdmin_(username) {
   const u = String(username || '').toLowerCase();
   return table_('Admins').rows.filter(function (r) { return r.username.toLowerCase() === u; })[0] || null;
@@ -586,7 +644,10 @@ function auth_(token, role) {
   if (!p || p.e < Date.now()) throw fail;
   if (role !== 'any' && p.r !== role) throw new Error('مش مسموح لك بالصفحة دي');
   let user = null;
-  if (p.r === 'admin') user = findAdmin_(p.u);
+  if (p.r === 'admin') {
+    user = findAdmin_(p.u);
+    if (user && (user.status === 'pending' || user.status === 'rejected')) throw fail;
+  }
   else if (p.r === 'player') {
     user = findPlayer_(table_('Players'), p.u);
     if (user && user.active === 'no') throw new Error('AUTH: الحساب موقوف');

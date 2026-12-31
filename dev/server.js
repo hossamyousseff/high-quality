@@ -101,9 +101,9 @@ http.createServer((req, res) => {
     });
     return;
   }
-  const asset = /^\/([\w-]+\.png)$/.exec(req.url.split('?')[0]);
+  const asset = /^\/([\w-]+\.(?:png|js))$/.exec(req.url.split('?')[0]);
   if (asset && fs.existsSync(path.join(ROOT, asset[1]))) {
-    res.writeHead(200, { 'Content-Type': 'image/png' });
+    res.writeHead(200, { 'Content-Type': asset[1].endsWith('.js') ? 'text/javascript; charset=utf-8' : 'image/png' });
     return res.end(fs.readFileSync(path.join(ROOT, asset[1])));
   }
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
